@@ -77,7 +77,7 @@ jobs:
           "$($asset.name) $u" | Set-Content "$p/tools/ffmpeg-version.txt" -NoNewline
           Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile "$p/tools/yt-dlp.exe"
           choco install innosetup -y --no-progress
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DMyAppVersion=$version" installer\ezoo.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DMyAppVersion=$version" installer\ddm.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
           $hash = (Get-FileHash dist/DownloadDeskManager-Setup.exe -Algorithm SHA256).Hash.ToLower()
           $json = "{`n  ""version"": ""$version"",`n  ""url"": ""https://github.com/${{ github.repository }}/releases/download/v$version/DownloadDeskManager-Setup.exe"",`n  ""sha256"": ""$hash""`n}`n"

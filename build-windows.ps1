@@ -197,7 +197,7 @@ if ($iscc) {
     # installer's own icon.
     $out = Join-Path $env:TEMP "ddm-setup-build"
     New-Item -ItemType Directory -Force $out | Out-Null
-    $iss = Join-Path $PSScriptRoot "installer\ezoo.iss"
+    $iss = Join-Path $PSScriptRoot "installer\ddm.iss"
     $ok = $false
     foreach ($extra in @("", "", "/DNoIcon")) {
         Remove-Item (Join-Path $out "DownloadDeskManager-Setup.exe") -Force -ErrorAction SilentlyContinue
