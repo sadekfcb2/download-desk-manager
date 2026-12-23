@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_label">التحميل بـ DDM</string>
+    <string name="ch_progress">التحميلات الجارية</string>
+    <string name="ch_done">التحميلات المكتملة</string>
+    <string name="ch_media">تشغيل الوسائط والخلفية</string>
+</resources>

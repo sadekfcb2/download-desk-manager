@@ -1,0 +1,2215 @@
+// Download Desk Manager v3 – shared look: data types, themes, modern scalable icons and widgets.
+
+import { Button, LineEdit, SpinBox, CheckBox as StdCheckBox, ComboBox, ListView, TabWidget, TextEdit, Palette } from "std-widgets.slint";
+
+export struct DownloadRow {
+    id: int,
+    name: string,
+    // the name is written right to left (Arabic…): shown from the right
+    name-rtl: bool,
+    // file type icon: video, audio, archive, pdf, doc, sheet, slides, text, exe, apk, disc, image, torrent, general
+    kind: string,
+    // granular extension icon key for Neon Glass: zip, rar, 7z, exe, msi, mp4, mp3, pdf, docx, txt, img, apk, iso, torrent, other
+    ext-kind: string,
+    category: string,
+    queue: string,
+    size: string,
+    status: string,
+    progress: float,
+    percent: string,
+    eta: string,
+    speed: string,
+    last-try: string,
+    description: string,
+    conn-info: string,
+    is-torrent: bool,
+    added: string,
+    // part of the multiple selection (checkbox, Ctrl / Shift click, Ctrl+A)
+    sel: bool,
+    save-to: string,
+    referer: string,
+    parent: string,
+    // 0 queued, 1 running, 2 paused, 3 complete, 4 error
+    state: int,
+}
+
+// One mini progress tile in the live selected-download inspector card
+export struct SegBlock {
+    fill: float,
+    active: bool,
+}
+
+// a column of the download list, in the order shown (drag to move / resize)
+export struct ColDef {
+    key: string,
+    width: length,
+}
+
+// which list columns are visible (View > Columns)
+export struct Cols {
+    q: bool,
+    size: bool,
+    status: bool,
+    progress: bool,
+    eta: bool,
+    speed: bool,
+    last: bool,
+    desc: bool,
+    added: bool,
+    saveto: bool,
+    referer: bool,
+    parent: bool,
+}
+
+// a category in the sidebar
+export struct CatRow {
+    name: string,
+    // the name in the current language
+    label: string,
+    // icon kind
+    kind: string,
+    count: string,
+    unfinished: string,
+    finished: string,
+    builtin: bool,
+}
+
+// one row of a simple two/three column list (logins, server exceptions...)
+export struct PairRow {
+    a: string,
+    b: string,
+    c: string,
+}
+
+// a file found by the site grabber / "download all links" / torrent file list
+export struct LinkRow {
+    checked: bool,
+    name: string,
+    // the name is written right to left (Arabic…): shown from the right
+    rtl: bool,
+    kind: string,
+    ext: string,
+    text: string,
+    url: string,
+    // its size or verification progress, when known ("728.3 MB" or "68% · 728.3 MB")
+    size: string,
+}
+
+export struct QueueRow {
+    id: int,
+    name: string,
+    count: int,
+    running: bool,
+}
+
+// a torrent's file, peer and piece run (progress window's "Torrent" tab)
+export struct TFileRow {
+    index: int,
+    name: string,
+    size: string,
+    done: float,
+    selected: bool,
+}
+
+export struct TPeerRow {
+    address: string,
+    down: string,
+    up: string,
+    have: string,
+    seeder: bool,
+}
+
+export struct PieceRun {
+    from: float,
+    to: float,
+    here: bool,
+}
+
+// one connection of a download (progress window)
+export struct SegView {
+    // this connection is receiving right now
+    busy: bool,
+    start: float,
+    done: float,
+    number: string,
+    downloaded: string,
+    info: string,
+}
+
+// ------------------------------------------------------------------ themes
+// 0 Light, 1 Dark, 2 Ocean, 3 Midnight, 4 Forest, 5 Black,
+// 6 Sunset, 7 Teal night, 8 Rose, 9 3D, 10 Aurora glass, 11 Soft clay,
+// 12 Cyber neon, 13 Neon Glass
+
+export global Theme {
+    in-out property <int> mode: 13;
+    out property <bool> dark: mode == 1 || mode == 3 || mode == 5 || mode == 7 || mode == 9 || mode == 10 || mode == 12 || mode == 13;
+    // the 3D looks: raised buttons, rows and lists that float with a shadow
+    out property <bool> depth: mode >= 9;
+    // futuristic midnight-navy neon glassmorphism theme (mode 13)
+    out property <bool> neon: mode == 13;
+    // which of them: 0 3D, 1 Aurora glass, 2 Soft clay, 3 Cyber neon, 4 Neon Glass
+    out property <int> look: max(0, mode - 9);
+    // the floating cards (a download of the list, a number of the download window)
+    out property <color> card-top: [#2c2a4f, #ffffff17, #f5f7fc, #121729, #101b36e6][look];
+    out property <color> card-bottom: [#252343, #ffffff0a, #eceff6, #0c101e, #0a1226ec][look];
+    out property <color> card-hover-top: [#34325e, #ffffff24, #fbfcff, #182039, #17274ee8][look];
+    out property <color> card-line: [#35335c, #ffffff21, #ffffff, #1e2747, #2b4c8f99][look];
+    out property <color> card-shadow: [#00000066, #00000066, #b9c1d6, #000000d9, #020612cc][look];
+    out property <length> card-radius: [10px, 14px, 16px, 8px, 12px][look];
+    // the chosen one
+    out property <color> sel-top: [#4d45b8, #7c5cffaa, #f2efff, #1d1640, #1f5ce8ee][look];
+    out property <color> sel-bottom: [#3b358f, #2a8fd077, #e4e0ff, #120f28, #143da8ee][look];
+    out property <color> sel-line: [#7466ff, #b9a4ff, #d2caff, #b84dff, #38bdf8][look];
+    out property <color> sel-shadow: [#3b33a899, #7c5cff88, #b3a9ef, #b84dffaa, #2563eb88][look];
+    // the toolbar buttons
+    out property <color> btn-top: [#2f2d58, #ffffff1a, #f3f5fa, #141a2e, #162957cc][look];
+    out property <color> btn-bottom: [#24223f, #ffffff0a, #e5e9f2, #0b0e1a, #0a1430dc][look];
+    out property <color> btn-line: [#36345f, #ffffff2b, #ffffff, #232c4a, #3b69b8aa][look];
+    out property <color> btn-hover-line: [#5a54a8, #ffffff66, #cfc6ff, #00d1ff, #60a5faff][look];
+    out property <color> btn-shadow: [#0000008c, #00000080, #b3bbd1, #000000, #020612cc][look];
+    // the progress bars
+    out property <color> bar-a: [#8f7dff, #a78bfa, #8b7bff, #00d1ff, #2563eb][look];
+    out property <color> bar-b: [#6c5cff, #38bdf8, #6d5dfc, #00a6ff, #38bdf8][look];
+    // the colored picture tiles: 0 shiny, 1 outlined and glowing, 2 neon, 3 neon glass
+    out property <int> tile-style: [0, 1, 0, 2, 3][look];
+    // Options > General > Text size / Icon size / Font
+    in-out property <float> font-scale: 1.0;
+    in-out property <float> icon-scale: 1.0;
+    in-out property <string> font-family: "";
+    // a picture behind the main window: how much of it shows through (0..0.8)
+    in-out property <float> glass: 0;
+    // Arabic: every window reads from right to left
+    in-out property <bool> rtl: false;
+    // changed by the program to draw a whole window again
+    in-out property <int> repaint: 0;
+    out property <color> window: window-base;
+    out property <color> panel: panel-base.transparentize(glass);
+    out property <color> toolbar-top: toolbar-top-base.transparentize(glass);
+    out property <color> toolbar-bottom: toolbar-bottom-base.transparentize(glass);
+    out property <color> header-top: header-top-base.transparentize(glass);
+    out property <color> header-bottom: header-bottom-base.transparentize(glass);
+    out property <color> grid: grid-base.transparentize(glass);
+    property <color> window-base: [#f1f5f9, #131720, #e8f1fb, #15131d, #eef5ef, #000000, #fbf1ea, #0f1c1e, #fbf0f4, #17162c, #0b0d24, #e9edf6, #05060c, #070c1c][mode];
+    property <color> panel-base: [#ffffff, #181d27, #ffffff, #1d1a29, #ffffff, #0b0b0b, #ffffff, #142527, #ffffff, #211f3b, #191c40b3, #eef1f8, #0a0d18, #0c142ae0][mode];
+    property <color> toolbar-top-base: [#ffffff, #202634, #2f80ed, #2b2545, #2f9e5b, #121212, #f07b3f, #1b3a3d, #e05a8a, #1d1c36, #ffffff0a, #eef1f8, #0c0f1c, #0b142ce0][mode];
+    property <color> toolbar-bottom-base: [#f1f5f9, #191e2a, #1b5fc4, #1e1a33, #1f7a43, #050505, #d4513a, #132b2e, #c23d6e, #1a1931, #ffffff05, #e9edf6, #080a14, #070d1ee8][mode];
+    out property <color> toolbar-text: [#1e293b, #e8eef8, #ffffff, #ece9f6, #ffffff, #f2f2f2, #ffffff, #e3f4f3, #ffffff, #eceaff, #eef0ff, #2b3150, #e7f6ff, #e4eeff][mode];
+    out property <color> toolbar-hover: [#e2e8f0, #283144, #4a92f0, #3a3260, #45b06f, #262626, #f5955f, #26504f, #e97aa1, #34315e, #ffffff1c, #e1e6f2, #141b30, #16284f][mode];
+    out property <color> line: [#e2e8f0, #293142, #c6d8ef, #352f4d, #c9dfcf, #262626, #efd2c2, #24403f, #efcdda, #34325a, #ffffff24, #d5dbe8, #1e2747, #3462b3aa][mode];
+    property <color> grid-base: [#f1f5f9, #222938, #eaf2fc, #26223a, #eaf4ec, #141414, #fbeee6, #1a2e30, #fbedf2, #29274a, #ffffff10, #e4e8f2, #10162a, #284b8c55][mode];
+    property <color> header-top-base: [#f8fafc, #1f2533, #f7fbff, #26223a, #f8fcf9, #161616, #fffaf6, #1b3133, #fffafc, #211f3b, #ffffff0d, #eef1f8, #0e1222, #162b5cd8][mode];
+    property <color> header-bottom-base: [#eef2f7, #1a202c, #e3eefb, #201c31, #e2f0e6, #0e0e0e, #f8e5d9, #16292b, #f8e3eb, #1e1c37, #ffffff07, #e8ecf5, #0a0d18, #0e1d42de][mode];
+    out property <color> text: [#0f172a, #eef2f9, #13243a, #ece9f6, #15281b, #f2f2f2, #2e1a12, #e3f4f3, #2e1420, #ecebf8, #eef0ff, #2b3150, #e7f6ff, #edf4ff][mode];
+    out property <color> muted: [#64748b, #8b96ab, #557090, #a59fc0, #557a61, #9a9a9a, #8a6352, #8fb3b0, #8a5a6c, #a09dc6, #9aa3c7, #7b83a3, #7f8fb5, #8ba4cf][mode];
+    out property <color> accent: [#2563eb, #38bdf8, #1565c0, #a78bfa, #1f8a4c, #4ea1ff, #d4513a, #2ec4b6, #c23d6e, #7466ff, #a78bfa, #6d5dfc, #00d1ff, #38bdf8][mode];
+    out property <color> select: [#dbeafe, #1c3f6e, #cfe4ff, #3d3366, #cdebd7, #1f3550, #fbd9c8, #1d4b4b, #f8d3e1, #4a41b8, #7c5cff66, #e4e0ff, #1a1438, #183a78cc][mode];
+    out property <color> select-line: [#60a5fa, #3b82f6, #8dbcf5, #5b4a99, #8ccaa2, #2f5a8a, #eea98a, #2b7470, #eaa0bb, #7466ff, #a78bfa, #b9b0f0, #b84dff, #38bdf8][mode];
+    out property <color> hover: [#f1f5f9, #232b3b, #e3efff, #2a2541, #e2f3e7, #1a1a1a, #fdeadf, #1b3436, #fde6ee, #2d2b52, #ffffff14, #e6e9f4, #111628, #152548cc][mode];
+    out property <color> ok: dark ? #4ade80 : #16a34a;
+    out property <color> warn: dark ? #fbbf24 : #d97706;
+    out property <color> err: dark ? #f87171 : #dc2626;
+    out property <color> bar-bg: depth ? [#12112a, #ffffff17, #dde2ee, #161c33, #131f3b][look] : dark ? #11151f : #e2e8f0;
+    out property <color> input-bg: neon ? #091227 : dark ? #141923 : #ffffff;
+}
+
+// A row that runs from right to left for Arabic (Theme.rtl), otherwise
+// like HorizontalLayout.
+export component HRow inherits FlexboxLayout {
+    flex-direction: Theme.rtl ? FlexboxLayoutDirection.row-reverse : FlexboxLayoutDirection.row;
+    flex-wrap: no-wrap;
+    alignment: stretch;
+}
+
+// The standard check box, with the box on the right for Arabic (Theme.rtl).
+export component CheckBox inherits VerticalLayout {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled();
+    alignment: center;
+    if !Theme.rtl: StdCheckBox {
+        text: root.text;
+        enabled: root.enabled;
+        checked <=> root.checked;
+        toggled => {
+            root.toggled();
+        }
+    }
+    if Theme.rtl: Rectangle {
+        min-height: 20px;
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: root.checked;
+        accessible-label: root.text;
+        accessible-enabled: root.enabled;
+        accessible-action-default => {
+            if (root.enabled) {
+                root.checked = !root.checked;
+                root.toggled();
+            }
+        }
+        opacity: root.enabled ? 1.0 : 0.45;
+        rtl-touch := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.checked = !root.checked;
+                root.toggled();
+            }
+        }
+        HRow {
+            spacing: 12px;
+            alignment: start;
+            Rectangle {
+                width: 18px;
+                Rectangle {
+                    y: (parent.height - 18px) / 2;
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 4px;
+                    border-width: root.checked ? 0px : 1px;
+                    border-color: Theme.muted;
+                    background: root.checked ? Theme.accent : rtl-touch.has-hover ? Theme.hover : Theme.input-bg;
+                    if root.checked: Path {
+                        x: 3px;
+                        y: 3px;
+                        width: 12px;
+                        height: 12px;
+                        viewbox-width: 12;
+                        viewbox-height: 12;
+                        stroke: white;
+                        stroke-width: 1.7px;
+                        fill: transparent;
+                        commands: "M 1.5 6.5 L 4.5 9.5 L 10.5 2.5";
+                    }
+                }
+            }
+            Text {
+                text: root.text;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                color: Theme.text;
+            }
+        }
+    }
+}
+
+// Compact modern checkbox for download list rows and master header selection.
+export component ListCheckBox inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> indeterminate;
+    callback clicked();
+    width: 18px;
+    height: 18px;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        root.clicked();
+    }
+    cb-ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: 16px;
+        height: 16px;
+        border-radius: 4.5px;
+        border-width: (root.checked || root.indeterminate) ? 0px : 1.4px;
+        border-color: cb-ta.has-hover ? Theme.accent : Theme.neon ? #4c6fb3 : Theme.muted;
+        background: (root.checked || root.indeterminate)
+            ? @linear-gradient(135deg, Theme.neon ? #38bdf8 : Theme.accent.brighter(15%) 0%, Theme.neon ? #2563eb : Theme.accent 100%)
+            : cb-ta.has-hover ? Theme.hover : Theme.neon ? #0b142b : Theme.input-bg;
+        animate background {
+            duration: 110ms;
+        }
+        animate border-color {
+            duration: 110ms;
+        }
+        if root.checked: Path {
+            x: 2px;
+            y: 2px;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            stroke: white;
+            stroke-width: 1.85px;
+            fill: transparent;
+            commands: "M 1.8 6.3 L 4.7 9.2 L 10.3 3.0";
+        }
+        if !root.checked && root.indeterminate: Rectangle {
+            x: 3.5px;
+            y: 7px;
+            width: 9px;
+            height: 2px;
+            border-radius: 1px;
+            background: white;
+        }
+    }
+}
+
+// Applies the light/dark look and 3D ambient backgrounds to every window.
+export component ThemedWindow inherits Window {
+    property <bool> dark: Theme.dark;
+    changed dark => {
+        Palette.color-scheme = self.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    init => {
+        Palette.color-scheme = self.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    background: Theme.window;
+    // the looks with a picture of their own behind the window
+    if Theme.mode == 10: Rectangle {
+        // Aurora glass: soft lights of color
+        Rectangle {
+            x: -parent.width * 0.25;
+            y: -parent.height * 0.35;
+            width: parent.width * 0.9;
+            height: parent.width * 0.9;
+            background: @radial-gradient(circle, #5b2bd2aa 0%, #5b2bd200 70%);
+        }
+        Rectangle {
+            x: parent.width * 0.45;
+            y: -parent.height * 0.4;
+            width: parent.width * 0.7;
+            height: parent.width * 0.7;
+            background: @radial-gradient(circle, #b0237f88 0%, #b0237f00 70%);
+        }
+        Rectangle {
+            x: parent.width * 0.5;
+            y: parent.height * 0.35;
+            width: parent.width * 0.9;
+            height: parent.width * 0.9;
+            background: @radial-gradient(circle, #0f7fa699 0%, #0f7fa600 70%);
+        }
+    }
+    if Theme.mode == 11: Rectangle {
+        background: @linear-gradient(160deg, #f4f1ff 0%, #e8f0fb 55%, #fdf0f5 100%);
+    }
+    if Theme.mode == 12: Rectangle {
+        // Cyber neon: a glow from the top
+        Rectangle {
+            x: parent.width * 0.1;
+            y: -parent.width * 0.55;
+            width: parent.width * 0.8;
+            height: parent.width * 0.8;
+            background: @radial-gradient(circle, #2a1170cc 0%, #2a117000 70%);
+        }
+    }
+    if Theme.neon: Image {
+        // Neon Glass: high-DPI deep cosmic midnight-sapphire nebula with soft aurora blooms and starlight
+        width: 100%;
+        height: 100%;
+        source: @image-url("neon/bg-cosmic.png");
+        image-fit: cover;
+    }
+    // below everything (and never seen): when Theme.repaint changes, the whole
+    // window is drawn again, not only the parts that changed
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Math.mod(Theme.repaint, 2) == 0 ? #00000000 : #00000001;
+    }
+    // 12px is the size Windows gives Slint by default (the message font)
+    default-font-size: 12px * Theme.font-scale;
+    default-font-family: Theme.font-family;
+    icon: @image-url("icon-window.png");
+}
+
+// A button of a window's own title bar: "tray", "min" or "close".
+export component CaptionButton inherits Rectangle {
+    in property <string> kind;
+    callback clicked();
+    out property <bool> hovered: ca.has-hover;
+    width: 44px;
+    background: ca.pressed ? (root.kind == "close" ? #c50f1f : Theme.line) : ca.has-hover ? (root.kind == "close" ? #e81123 : Theme.hover) : transparent;
+    ca := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    Path {
+        x: (parent.width - 10px) / 2;
+        y: (parent.height - 10px) / 2;
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        stroke-width: 1.1px;
+        stroke: root.kind == "close" && ca.has-hover ? white : Theme.text;
+        fill: transparent;
+        commands: root.kind == "close" ? "M 0 0 L 10 10 M 10 0 L 0 10"
+            : root.kind == "min" ? "M 0 5.5 L 10 5.5"
+            : "M 5 0 L 5 6.5 M 2.2 3.8 L 5 6.5 L 7.8 3.8 M 0.5 6.5 L 0.5 9.5 L 9.5 9.5 L 9.5 6.5";
+    }
+}
+
+// Small crisp vector icons for menus, lists and buttons.
+export component Glyph inherits Rectangle {
+    // play, progress, openwith, folder, pause, stop, redo, refresh, edit, check,
+    // copy, hash, info, close, clock, plus, minus, warn, down, up, caret-down,
+    // caret-up, bulb, queue, torrent, video, clip, verify, sliders, globe, magnet
+    in property <string> kind;
+    in property <color> tint: Theme.accent;
+    width: 16px;
+    height: 16px;
+    if root.kind == "play": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 4.4 2.7 C 4.4 2.1 5.1 1.8 5.6 2.1 L 13.1 7.2 C 13.6 7.5 13.6 8.5 13.1 8.8 L 5.6 13.9 C 5.1 14.2 4.4 13.9 4.4 13.3 Z";
+    }
+    if root.kind == "progress": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.6px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 3 11.5 A 5.8 5.8 0 1 1 13 11.5 M 8 8.5 L 11.2 5.4";
+    }
+    if root.kind == "openwith": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.5 4.5 L 2.5 13.5 L 11.5 13.5 L 11.5 9.2 M 7 9 L 13.8 2.2 M 9.5 2.2 L 13.8 2.2 L 13.8 6.5";
+    }
+    if root.kind == "folder": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: #fbbf24;
+        stroke: #d97706;
+        stroke-width: 0.9px;
+        commands: "M 1.5 3.6 C 1.5 3.0 2.0 2.6 2.6 2.6 L 6.0 2.6 L 7.4 4.2 L 13.4 4.2 C 14.0 4.2 14.5 4.7 14.5 5.3 L 14.5 12.4 C 14.5 13.0 14.0 13.5 13.4 13.5 L 2.6 13.5 C 2.0 13.5 1.5 13.0 1.5 12.4 Z";
+    }
+    if root.kind == "pause": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 3.8 3.2 C 3.8 2.6 4.3 2.2 4.9 2.2 L 6.1 2.2 C 6.7 2.2 7.2 2.6 7.2 3.2 L 7.2 12.8 C 7.2 13.4 6.7 13.8 6.1 13.8 L 4.9 13.8 C 4.3 13.8 3.8 13.4 3.8 12.8 Z M 8.8 3.2 C 8.8 2.6 9.3 2.2 9.9 2.2 L 11.1 2.2 C 11.7 2.2 12.2 2.6 12.2 3.2 L 12.2 12.8 C 12.2 13.4 11.7 13.8 11.1 13.8 L 9.9 13.8 C 9.3 13.8 8.8 13.4 8.8 12.8 Z";
+    }
+    if root.kind == "stop": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 3.2 4.6 C 3.2 3.8 3.8 3.2 4.6 3.2 L 11.4 3.2 C 12.2 3.2 12.8 3.8 12.8 4.6 L 12.8 11.4 C 12.8 12.2 12.2 12.8 11.4 12.8 L 4.6 12.8 C 3.8 12.8 3.2 12.2 3.2 11.4 Z";
+    }
+    if root.kind == "redo": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.7px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 13 8 A 5 5 0 1 1 10.5 3.7 M 9.5 1.5 L 11.5 4 L 8.8 5.6";
+    }
+    if root.kind == "refresh": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.5 7 A 5.5 5.5 0 0 1 12.8 5 M 13.5 9 A 5.5 5.5 0 0 1 3.2 11 M 13 2 L 13 5.2 L 9.8 5.2 M 3 14 L 3 10.8 L 6.2 10.8";
+    }
+    if root.kind == "edit": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.45px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.5 13.5 L 3.3 10.3 L 10.8 2.8 L 13.2 5.2 L 5.7 12.7 Z M 9.4 4.2 L 11.8 6.6";
+    }
+    if root.kind == "sliders": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 2.5 4.2 L 13.5 4.2 M 2.5 8 L 13.5 8 M 2.5 11.8 L 13.5 11.8 M 5.5 2.7 L 5.5 5.7 M 10.5 6.5 L 10.5 9.5 M 6.8 10.3 L 6.8 13.3";
+    }
+    if root.kind == "check": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.6 8.4 L 6.3 12.0 L 13.4 4.0";
+    }
+    if root.kind == "verify": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 8 1.5 L 13.5 3.7 L 13.5 7.8 C 13.5 11.2 11.0 13.4 8 14.6 C 5.0 13.4 2.5 11.2 2.5 7.8 L 2.5 3.7 Z M 5.3 8.1 L 7.2 10.0 L 11.0 6.1";
+    }
+    if root.kind == "copy": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.45px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 5.5 5.5 L 13.5 5.5 L 13.5 14 L 5.5 14 Z M 3 11 L 2.5 11 L 2.5 2 L 10.5 2 L 10.5 3";
+    }
+    if root.kind == "hash": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.45px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 6 2 L 4.5 14 M 11.5 2 L 10 14 M 2.5 5.5 L 14 5.5 M 2 10.5 L 13.5 10.5";
+    }
+    if root.kind == "info": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 8 1.8 A 6.2 6.2 0 1 1 7.99 1.8 Z M 8 7.2 L 8 11.6 M 8 4.4 L 8 5.2";
+    }
+    if root.kind == "close": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 3.6 3.6 L 12.4 12.4 M 12.4 3.6 L 3.6 12.4";
+    }
+    if root.kind == "clock": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 8 1.8 A 6.2 6.2 0 1 1 7.99 1.8 Z M 8 4.3 L 8 8.2 L 10.9 9.7";
+    }
+    if root.kind == "plus": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 2.1px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 8 2.6 L 8 13.4 M 2.6 8 L 13.4 8";
+    }
+    if root.kind == "minus": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 2.1px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 2.6 8 L 13.4 8";
+    }
+    if root.kind == "warn": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: #f59e0b;
+        commands: "M 8 1.5 L 15 14 L 1 14 Z M 7.2 5.5 L 8.8 5.5 L 8.5 10 L 7.5 10 Z M 7.3 11.2 L 8.7 11.2 L 8.7 12.6 L 7.3 12.6 Z";
+    }
+    if root.kind == "down": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.9px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 8 2.4 L 8 11.8 M 4.2 8.2 L 8 12.2 L 11.8 8.2 M 3.2 13.8 L 12.8 13.8";
+    }
+    if root.kind == "up": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.9px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 8 13.6 L 8 4.2 M 4.2 7.8 L 8 3.8 L 11.8 7.8 M 3.2 2.2 L 12.8 2.2";
+    }
+    if root.kind == "caret-down": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 4 6 L 12 6 L 8 11 Z";
+    }
+    if root.kind == "caret-up": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 4 10 L 12 10 L 8 5 Z";
+    }
+    if root.kind == "bulb": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: #fde047;
+        stroke: #ca8a04;
+        stroke-width: 1px;
+        commands: "M 8 1.5 A 4.8 4.8 0 0 1 11 10 L 10.5 12 L 5.5 12 L 5 10 A 4.8 4.8 0 0 1 8 1.5 Z M 6 13.5 L 10 13.5";
+    }
+    if root.kind == "queue": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 2 3 L 10.5 3 L 10.5 4.7 L 2 4.7 Z M 2 6.6 L 10.5 6.6 L 10.5 8.3 L 2 8.3 Z M 2 10.2 L 7.4 10.2 L 7.4 11.9 L 2 11.9 Z M 9.8 9 L 14.5 11.9 L 9.8 14.8 Z";
+    }
+    if root.kind == "globe": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.4px;
+        fill: transparent;
+        commands: "M 8 1.8 A 6.2 6.2 0 1 1 7.99 1.8 Z M 1.8 8 L 14.2 8 M 8 1.8 C 5.5 4.2 5.5 11.8 8 14.2 M 8 1.8 C 10.5 4.2 10.5 11.8 8 14.2";
+    }
+    if root.kind == "torrent" || root.kind == "magnet": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.65px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 3.5 3.0 L 3.5 8.5 A 4.5 4.5 0 0 0 12.5 8.5 L 12.5 3.0 M 2.2 5.5 L 4.8 5.5 M 11.2 5.5 L 13.8 5.5";
+    }
+    if root.kind == "video" || root.kind == "clip": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 4.4 3.4 A 2.0 2.0 0 1 1 4.39 3.4 Z M 4.4 10.4 A 2.0 2.0 0 1 1 4.39 10.4 Z M 6.0 6.1 L 13.6 12.0 M 6.0 9.9 L 13.6 4.0";
+    }
+    // Lucide / Phosphor-inspired crisp UI icons for Neon Glass
+    if root.kind == "search": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.65px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 7.1 2.2 A 4.9 4.9 0 1 1 7.09 2.2 Z M 10.8 10.8 L 14.0 14.0";
+    }
+    if root.kind == "filter": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.0 2.8 L 14.0 2.8 L 9.4 8.2 L 9.4 13.2 L 6.6 11.8 L 6.6 8.2 Z";
+    }
+    if root.kind == "trash": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 2.6 4.4 L 13.4 4.4 M 6.0 2.2 L 10.0 2.2 M 4.0 4.4 L 4.7 13.2 C 4.8 13.8 5.3 14.2 5.9 14.2 L 10.1 14.2 C 10.7 14.2 11.2 13.8 11.3 13.2 L 12.0 4.4 M 6.6 7.2 L 6.6 11.6 M 9.4 7.2 L 9.4 11.6";
+    }
+    if root.kind == "gear": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 8 5.2 A 2.8 2.8 0 1 1 7.99 5.2 Z M 8 1.8 L 8 3.6 M 8 12.4 L 8 14.2 M 1.8 8 L 3.6 8 M 12.4 8 L 14.2 8 M 3.6 3.6 L 4.9 4.9 M 11.1 11.1 L 12.4 12.4 M 12.4 3.6 L 11.1 4.9 M 4.9 11.1 L 3.6 12.4";
+    }
+    if root.kind == "layers": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 8 2.2 L 14.0 5.4 L 8 8.6 L 2.0 5.4 Z M 2.0 8.5 L 8 11.7 L 14.0 8.5 M 2.0 11.3 L 8 14.5 L 14.0 11.3";
+    }
+    if root.kind == "zap": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 9.2 1.4 L 2.8 9.0 L 7.6 9.0 L 6.6 14.6 L 13.2 6.8 L 8.4 6.8 Z";
+    }
+    if root.kind == "signal": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 2.0 6.2 A 8.4 8.4 0 0 1 14.0 6.2 M 4.3 8.8 A 5.2 5.2 0 0 1 11.7 8.8 M 6.6 11.4 A 2.1 2.1 0 0 1 9.4 11.4 M 8.0 13.4 L 8.0 13.7";
+    }
+    if root.kind == "grid-all": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 2.4 2.4 L 7.0 2.4 L 7.0 7.0 L 2.4 7.0 Z M 9.0 2.4 L 13.6 2.4 L 13.6 7.0 L 9.0 7.0 Z M 2.4 9.0 L 7.0 9.0 L 7.0 13.6 L 2.4 13.6 Z M 9.0 9.0 L 13.6 9.0 L 13.6 13.6 L 9.0 13.6 Z";
+    }
+    if root.kind == "check-circle": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.6px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 8 1.8 A 6.2 6.2 0 1 1 7.99 1.8 Z M 5.2 8.2 L 7.2 10.2 L 11.0 6.0";
+    }
+    if root.kind == "speedometer": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.55px;
+        stroke-line-cap: round;
+        fill: transparent;
+        commands: "M 2.6 11.8 A 6.0 6.0 0 1 1 13.4 11.8 M 8 9.2 L 11.2 5.8 M 7.8 9.4 L 8.2 9.4";
+    }
+    if root.kind == "leaf": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: "M 3.0 13.0 C 3.4 6.4 7.2 2.8 13.2 2.6 C 13.0 8.6 9.6 12.6 3.0 13.0 Z M 3.0 13.0 L 9.2 6.8";
+    }
+    if root.kind == "dots": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.tint;
+        commands: "M 3.8 6.8 A 1.2 1.2 0 1 1 3.79 6.8 Z M 8.0 6.8 A 1.2 1.2 0 1 1 7.99 6.8 Z M 12.2 6.8 A 1.2 1.2 0 1 1 12.19 6.8 Z";
+    }
+}
+
+// ------------------------------------------------------------------ modern icons
+
+export component P inherits Path {
+    viewbox-width: 32;
+    viewbox-height: 32;
+}
+
+// Modern squircle glass-gradient badge used as the foundation of our toolbar icons.
+component SquircleBadge inherits Rectangle {
+    in property <color> top-color;
+    in property <color> bottom-color;
+    in property <color> glow-color: bottom-color;
+    border-radius: self.width * 0.29;
+    background: @linear-gradient(145deg, root.top-color 0%, root.bottom-color 100%);
+    border-width: 1px;
+    border-color: Theme.neon ? #ffffff4d : #ffffff38;
+    drop-shadow-blur: Theme.neon ? 10px : 6px;
+    drop-shadow-offset-y: Theme.neon ? 1px : 2px;
+    drop-shadow-color: Theme.neon ? root.top-color.transparentize(35%) : root.glow-color.transparentize(58%);
+    // Subtle luminous top glass sheen
+    Rectangle {
+        x: parent.width * 0.12;
+        y: parent.height * 0.05;
+        width: parent.width * 0.76;
+        height: parent.height * 0.34;
+        border-radius: parent.border-radius * 0.75;
+        background: @linear-gradient(180deg, #ffffff55 0%, #ffffff00 100%);
+    }
+}
+
+// Modern Toolbar icons: crisp jewel-tone squircle glass gradients with balanced vector glyphs
+// that scale cleanly with Theme.icon-scale from 70% to 150%.
+export component Icon inherits Rectangle {
+    in property <string> kind;
+    width: 32px;
+    height: 32px;
+
+    if root.kind == "add": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #60a5fa;
+        bottom-color: #2563eb;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 3.1px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 16 8.5 L 16 23.5 M 8.5 16 L 23.5 16";
+        }
+    }
+
+    if root.kind == "batch": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #38bdf8;
+        bottom-color: #2563eb;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.55);
+            stroke-width: 2.0px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M 11.5 7.5 L 22.5 7.5 C 23.6 7.5 24.5 8.4 24.5 9.5 L 24.5 20.5";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 8.5 11.2 C 7.4 11.2 6.5 12.1 6.5 13.2 L 6.5 23.2 C 6.5 24.3 7.4 25.2 8.5 25.2 L 18.8 25.2 C 19.9 25.2 20.8 24.3 20.8 23.2 L 20.8 13.2 C 20.8 12.1 19.9 11.2 18.8 11.2 Z";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: #1d4ed8;
+            stroke-width: 2.1px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 10.2 15.6 L 17.2 15.6 M 10.2 19.0 L 17.2 19.0 M 10.2 22.2 L 14.6 22.2";
+        }
+    }
+
+    if root.kind == "playlist": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #fb7185;
+        bottom-color: #e11d48;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.85);
+            stroke-width: 2.3px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 7.5 10.2 L 22.5 10.2 M 7.5 15.8 L 16.5 15.8 M 7.5 21.4 L 14.5 21.4";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 18.8 15.6 C 18.8 14.9 19.6 14.5 20.2 14.9 L 25.6 18.2 C 26.2 18.6 26.2 19.4 25.6 19.8 L 20.2 23.1 C 19.6 23.5 18.8 23.1 18.8 22.4 Z";
+        }
+    }
+
+    if root.kind == "clip": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #a855f7;
+        bottom-color: #7c3aed;
+        // Crisp modern scissors icon
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M 10.6 8.2 A 2.8 2.8 0 1 1 10.59 8.2 Z M 10.6 18.2 A 2.8 2.8 0 1 1 10.59 18.2 Z M 12.8 12.4 L 23.6 22.4 M 12.8 19.6 L 23.6 9.6";
+        }
+    }
+
+    if root.kind == "grabber": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #22d3ee;
+        bottom-color: #0284c7;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.9px;
+            fill: transparent;
+            commands: "M 16 7 A 9 9 0 1 1 15.99 7 Z M 7.2 16 L 24.8 16 M 16 7 C 12.4 10.5 12.4 21.5 16 25 M 16 7 C 19.6 10.5 19.6 21.5 16 25";
+        }
+    }
+
+    if root.kind == "find": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #60a5fa;
+        bottom-color: #2563eb;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.5px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 14.5 8.0 A 6.2 6.2 0 1 1 14.49 8.0 Z M 19.2 19.2 L 24.2 24.2";
+        }
+    }
+
+    if root.kind == "resume": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #4ade80;
+        bottom-color: #16a34a;
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 11.8 9.2 C 11.8 8.2 12.9 7.6 13.7 8.1 L 23.4 14.8 C 24.1 15.3 24.1 16.7 23.4 17.2 L 13.7 23.9 C 12.9 24.4 11.8 23.8 11.8 22.8 Z";
+        }
+    }
+
+    if root.kind == "stop": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #fbbf24;
+        bottom-color: #d97706;
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 10.6 9.6 C 10.6 8.7 11.3 8.0 12.2 8.0 L 13.4 8.0 C 14.3 8.0 15.0 8.7 15.0 9.6 L 15.0 22.4 C 15.0 23.3 14.3 24.0 13.4 24.0 L 12.2 24.0 C 11.3 24.0 10.6 23.3 10.6 22.4 Z M 17.0 9.6 C 17.0 8.7 17.7 8.0 18.6 8.0 L 19.8 8.0 C 20.7 8.0 21.4 8.7 21.4 9.6 L 21.4 22.4 C 21.4 23.3 20.7 24.0 19.8 24.0 L 18.6 24.0 C 17.7 24.0 17.0 23.3 17.0 22.4 Z";
+        }
+    }
+
+    if root.kind == "stopall": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #f87171;
+        bottom-color: #dc2626;
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 10.2 12.0 C 10.2 10.9 11.1 10.0 12.2 10.0 L 19.8 10.0 C 20.9 10.0 21.8 10.9 21.8 12.0 L 21.8 20.0 C 21.8 21.1 20.9 22.0 19.8 22.0 L 12.2 22.0 C 11.1 22.0 10.2 21.1 10.2 20.0 Z";
+        }
+    }
+
+    if root.kind == "delete": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: Theme.neon ? #fb7185 : #7c8594;
+        bottom-color: Theme.neon ? #e11d48 : #4b5563;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.9px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 10.8 10.8 L 21.2 21.2 M 21.2 10.8 L 10.8 21.2";
+        }
+    }
+
+    if root.kind == "deletedone": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: Theme.neon ? #c084fc : #94a3b8;
+        bottom-color: Theme.neon ? #7c3aed : #475569;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.90);
+            stroke-width: 2.0px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M 8.5 10.5 L 23.5 10.5 M 12.5 7.5 L 19.5 7.5 M 10.5 10.5 L 11.5 23.2 C 11.6 24.0 12.3 24.6 13.1 24.6 L 18.9 24.6 C 19.7 24.6 20.4 24.0 20.5 23.2 L 21.5 10.5";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: #4ade80;
+            stroke-width: 2.4px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M 13.0 17.6 L 15.3 20.0 L 19.4 15.0";
+        }
+    }
+
+    if root.kind == "options": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: Theme.neon ? #94a3b8 : #64748b;
+        bottom-color: Theme.neon ? #475569 : #334155;
+        // Crisp gear cog icon
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.5px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 16 7.5 L 16 10.2 M 16 21.8 L 16 24.5 M 7.5 16 L 10.2 16 M 21.8 16 L 24.5 16 M 10.0 10.0 L 11.9 11.9 M 20.1 20.1 L 22.0 22.0 M 22.0 10.0 L 20.1 11.9 M 11.9 20.1 L 10.0 22.0";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.4px;
+            fill: transparent;
+            commands: "M 16 11.2 A 4.8 4.8 0 1 1 15.99 11.2 Z";
+        }
+    }
+
+    if root.kind == "scheduler": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: Theme.neon ? #60a5fa : #a78bfa;
+        bottom-color: Theme.neon ? #2563eb : #6d28d9;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M 16 7.5 A 8.5 8.5 0 1 1 15.99 7.5 Z M 16 11.2 L 16 16.2 L 19.8 18.2";
+        }
+    }
+
+    if root.kind == "limiter": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: Theme.neon ? #34d399 : #38bdf8;
+        bottom-color: Theme.neon ? #059669 : #0369a1;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.42);
+            stroke-width: 2.8px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 8.5 21.5 A 9.2 9.2 0 1 1 23.5 21.5";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.8px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 8.5 21.5 A 9.2 9.2 0 0 1 19.0 7.6";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: #fde047;
+            stroke-width: 2.5px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 16 17.5 L 21.2 12.2";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 16 15.7 A 1.9 1.9 0 1 1 15.99 15.7 Z";
+        }
+    }
+
+    if root.kind == "startqueue": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #2dd4bf;
+        bottom-color: #059669;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.78);
+            stroke-width: 2.2px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 7.5 10.0 L 18.5 10.0 M 7.5 15.2 L 15.5 15.2 M 7.5 20.4 L 13.5 20.4";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 18.2 15.2 C 18.2 14.5 19.0 14.1 19.6 14.5 L 25.0 18.0 C 25.6 18.4 25.6 19.2 25.0 19.6 L 19.6 23.1 C 19.0 23.5 18.2 23.1 18.2 22.4 Z";
+        }
+    }
+
+    if root.kind == "stopqueue": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #fb923c;
+        bottom-color: #ea580c;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: rgba(255, 255, 255, 0.78);
+            stroke-width: 2.2px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 7.5 10.0 L 18.5 10.0 M 7.5 15.2 L 15.5 15.2 M 7.5 20.4 L 13.5 20.4";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 18.2 16.2 C 18.2 15.4 18.8 14.8 19.6 14.8 L 23.6 14.8 C 24.4 14.8 25.0 15.4 25.0 16.2 L 25.0 20.2 C 25.0 21.0 24.4 21.6 23.6 21.6 L 19.6 21.6 C 18.8 21.6 18.2 21.0 18.2 20.2 Z";
+        }
+    }
+
+    if root.kind == "folder": Rectangle {
+        width: 100%;
+        height: 100%;
+        P {
+            width: 100%;
+            height: 100%;
+            fill: #f59e0b;
+            commands: "M 3 8.2 C 3 6.9 4.0 6 5.2 6 L 12.2 6 C 13.4 6 14.4 6.7 14.9 7.8 L 16.1 10 L 26.8 10 C 28.0 10 29 11.0 29 12.2 L 29 23.8 C 29 25.0 28.0 26 26.8 26 L 5.2 26 C 4.0 26 3 25.0 3 23.8 Z";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            fill: @linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+            stroke: #d97706;
+            stroke-width: 0.9px;
+            commands: "M 3 13 C 3 11.8 4.0 10.8 5.2 10.8 L 26.8 10.8 C 28.0 10.8 29 11.8 29 13 L 29 23.8 C 29 25.0 28.0 26 26.8 26 L 5.2 26 C 4.0 26 3 25.0 3 23.8 Z";
+        }
+    }
+
+    if root.kind == "torrent": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #2dd4bf;
+        bottom-color: #0d9488;
+        // Iconic U-magnet glyph
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: #f87171;
+            stroke-width: 3.3px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 10.6 19.5 L 10.6 14.0 A 5.4 5.4 0 0 1 21.4 14.0 L 21.4 19.5";
+        }
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 3.3px;
+            stroke-line-cap: round;
+            fill: transparent;
+            commands: "M 10.6 20.2 L 10.6 22.8 M 21.4 20.2 L 21.4 22.8";
+        }
+    }
+
+    if root.kind == "verify": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #34d399;
+        bottom-color: #0284c7;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 2.2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M 16 6.2 L 24.2 9.4 L 24.2 15.8 C 24.2 21.0 20.5 24.4 16 26.2 C 11.5 24.4 7.8 21.0 7.8 15.8 L 7.8 9.4 Z M 12.2 16.2 L 15.0 19.0 L 20.2 13.4";
+        }
+    }
+
+    if root.kind == "browser": SquircleBadge {
+        width: 100%;
+        height: 100%;
+        top-color: #38bdf8;
+        bottom-color: #2563eb;
+        P {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.9px;
+            fill: transparent;
+            commands: "M 16 7 A 9 9 0 1 1 15.99 7 Z M 7 16 L 25 16 M 16 7 C 12.5 10.5 12.5 21.5 16 25 M 16 7 C 19.5 10.5 19.5 21.5 16 25";
+        }
+    }
+}
+
+export component G inherits Path {
+    viewbox-width: 16;
+    viewbox-height: 16;
+}
+
+// High-DPI 3D glossy neon-lit toolbar icons (Neon Glass theme).
+export component NeonToolIcon inherits Image {
+    in property <string> kind;
+    image-fit: contain;
+    source: root.kind == "add" ? @image-url("neon/tb-add.png")
+        : root.kind == "batch" ? @image-url("neon/tb-batch.png")
+        : root.kind == "resume" ? @image-url("neon/tb-resume.png")
+        : root.kind == "stop" ? @image-url("neon/tb-stop.png")
+        : root.kind == "stopall" ? @image-url("neon/tb-stopall.png")
+        : root.kind == "delete" ? @image-url("neon/tb-delete.png")
+        : root.kind == "deletedone" ? @image-url("neon/tb-deletedone.png")
+        : root.kind == "options" ? @image-url("neon/tb-options.png")
+        : root.kind == "scheduler" ? @image-url("neon/tb-scheduler.png")
+        : root.kind == "limiter" ? @image-url("neon/tb-limiter.png")
+        : root.kind == "startqueue" ? @image-url("neon/tb-startqueue.png")
+        : root.kind == "stopqueue" ? @image-url("neon/tb-stopqueue.png")
+        : root.kind == "grabber" ? @image-url("neon/tb-grabber.png")
+        : root.kind == "playlist" ? @image-url("neon/tb-playlist.png")
+        : root.kind == "clip" ? @image-url("neon/tb-clip.png")
+        : root.kind == "torrent" ? @image-url("neon/tb-torrent.png")
+        : @image-url("neon/tb-browser.png");
+}
+
+// High-DPI 3D glossy neon file-type icons (Neon Glass theme).
+export component NeonFileIcon inherits Image {
+    in property <string> kind: "general";
+    in property <string> ext-kind: "";
+    property <string> eff: root.ext-kind != "" ? root.ext-kind
+        : root.kind == "archive" ? "zip"
+        : root.kind == "exe" ? "exe"
+        : root.kind == "video" ? "mp4"
+        : root.kind == "audio" ? "mp3"
+        : root.kind == "pdf" ? "pdf"
+        : root.kind == "doc" || root.kind == "sheet" || root.kind == "slides" ? "docx"
+        : root.kind == "text" ? "txt"
+        : root.kind == "image" ? "img"
+        : root.kind == "apk" ? "apk"
+        : root.kind == "disc" ? "iso"
+        : root.kind == "torrent" ? "torrent"
+        : "other";
+    image-fit: contain;
+    source: root.eff == "zip" ? @image-url("neon/ft-zip.png")
+        : root.eff == "rar" ? @image-url("neon/ft-rar.png")
+        : root.eff == "7z" ? @image-url("neon/ft-7z.png")
+        : root.eff == "exe" ? @image-url("neon/ft-exe.png")
+        : root.eff == "msi" ? @image-url("neon/ft-msi.png")
+        : root.eff == "mp4" ? @image-url("neon/ft-mp4.png")
+        : root.eff == "mp3" ? @image-url("neon/ft-mp3.png")
+        : root.eff == "pdf" ? @image-url("neon/ft-pdf.png")
+        : root.eff == "docx" ? @image-url("neon/ft-docx.png")
+        : root.eff == "txt" ? @image-url("neon/ft-txt.png")
+        : root.eff == "img" ? @image-url("neon/ft-img.png")
+        : root.eff == "apk" ? @image-url("neon/ft-apk.png")
+        : root.eff == "iso" ? @image-url("neon/ft-iso.png")
+        : root.eff == "torrent" ? @image-url("neon/ft-torrent.png")
+        : @image-url("neon/ft-other.png");
+}
+
+// High-DPI 3D glossy sidebar category & queue icons (Neon Glass theme).
+export component NeonSidebarIcon inherits Image {
+    in property <string> icon;
+    image-fit: contain;
+    source: root.icon == "folder" ? @image-url("neon/sb-all.png")
+        : root.icon == "archive" ? @image-url("neon/sb-compressed.png")
+        : root.icon == "doc" ? @image-url("neon/sb-documents.png")
+        : root.icon == "audio" ? @image-url("neon/sb-music.png")
+        : root.icon == "exe" ? @image-url("neon/sb-programs.png")
+        : root.icon == "video" ? @image-url("neon/sb-video.png")
+        : root.icon == "image" ? @image-url("neon/sb-images.png")
+        : root.icon == "unfinished" ? @image-url("neon/sb-unfinished.png")
+        : root.icon == "finished" ? @image-url("neon/sb-finished.png")
+        : root.icon == "queues-hdr" ? @image-url("neon/sb-queues.png")
+        : root.icon == "queue-main" ? @image-url("neon/sb-q-main.png")
+        : root.icon == "queue-sub" ? @image-url("neon/sb-q-sub.png")
+        : @image-url("neon/sb-general.png");
+}
+
+// Modern file-type icon: 3D glossy PNG badges in Neon Glass, sleek squircle gradient tile in other themes.
+export component TypeIcon inherits Rectangle {
+    in property <string> kind: "general";
+    in property <string> ext-kind: "";
+    width: 18px;
+    height: 18px;
+    if Theme.neon: NeonFileIcon {
+        x: -parent.width * 0.14;
+        y: -parent.height * 0.14;
+        width: parent.width * 1.28;
+        height: parent.height * 1.28;
+        kind: root.kind;
+        ext-kind: root.ext-kind;
+    }
+    if !Theme.neon: Rectangle {
+        width: 100%;
+        height: 100%;
+        property <color> top-c: root.kind == "video" ? #f43f5e
+            : root.kind == "audio" ? #22c55e
+            : root.kind == "archive" ? #f59e0b
+            : root.kind == "pdf" ? #ef4444
+            : root.kind == "doc" ? #3b82f6
+            : root.kind == "sheet" ? #10b981
+            : root.kind == "slides" ? #fb923c
+            : root.kind == "text" ? #94a3b8
+            : root.kind == "exe" ? #3b82f6
+            : root.kind == "apk" ? #22c55e
+            : root.kind == "disc" ? #3b82f6
+            : root.kind == "image" ? #2dd4bf
+            : root.kind == "torrent" ? #14b8a6
+            : #64748b;
+        property <color> bot-c: root.kind == "video" ? #dc2626
+            : root.kind == "audio" ? #16a34a
+            : root.kind == "archive" ? #d97706
+            : root.kind == "pdf" ? #b91c1c
+            : root.kind == "doc" ? #1d4ed8
+            : root.kind == "sheet" ? #059669
+            : root.kind == "slides" ? #ea580c
+            : root.kind == "text" ? #475569
+            : root.kind == "exe" ? #1d4ed8
+            : root.kind == "apk" ? #15803d
+            : root.kind == "disc" ? #1d4ed8
+            : root.kind == "image" ? #0d9488
+            : root.kind == "torrent" ? #0d9488
+            : #475569;
+        border-radius: self.width * 0.29;
+        background: @linear-gradient(145deg, self.top-c 0%, self.bot-c 100%);
+        border-width: 0.7px;
+        border-color: #ffffff30;
+        // Soft top gloss
+        Rectangle {
+            x: parent.width * 0.12;
+            y: parent.height * 0.06;
+            width: parent.width * 0.76;
+            height: parent.height * 0.30;
+            border-radius: parent.border-radius * 0.7;
+            background: @linear-gradient(180deg, #ffffff44 0%, #ffffff00 100%);
+        }
+        if root.kind == "video": G {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 5.8 4.6 C 5.8 4.1 6.4 3.8 6.8 4.1 L 12.1 7.6 C 12.5 7.8 12.5 8.2 12.1 8.4 L 6.8 11.9 C 6.4 12.2 5.8 11.9 5.8 11.4 Z";
+        }
+        if root.kind == "audio" && root.width >= 20px: Text {
+            width: 100%;
+            height: 100%;
+            text: "MP3";
+            color: white;
+            font-size: root.height * 0.34;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.kind == "audio" && root.width < 20px: G {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 9.6 3.0 L 12.4 3.9 L 12.4 5.5 L 10.6 4.9 L 10.6 10.7 A 2.1 1.7 0 1 1 9.6 9.3 Z";
+        }
+        if root.kind == "archive" && root.width >= 20px: Text {
+            width: 100%;
+            height: 100%;
+            text: "ZIP";
+            color: white;
+            font-size: root.height * 0.36;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.kind == "archive" && root.width < 20px: G {
+            width: 100%;
+            height: 100%;
+            fill: white;
+            commands: "M 7 2.2 L 9 2.2 L 9 3.3 L 7 3.3 Z M 7 4.3 L 9 4.3 L 9 5.4 L 7 5.4 Z M 7 6.4 L 9 6.4 L 9 7.5 L 7 7.5 Z M 6.2 8.4 L 9.8 8.4 L 9.8 12.8 L 6.2 12.8 Z";
+        }
+        if root.kind == "pdf" && root.width >= 20px: Text {
+            width: 100%;
+            height: 100%;
+            text: "PDF";
+            color: white;
+            font-size: root.height * 0.36;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if (root.kind == "pdf" && root.width < 20px) || root.kind == "doc" || root.kind == "text": G {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.35px;
+            stroke-line-cap: round;
+            commands: "M 4.4 4.6 L 11.6 4.6 M 4.4 7.3 L 11.6 7.3 M 4.4 10.0 L 11.6 10.0 M 4.4 12.5 L 9.0 12.5";
+        }
+        if root.kind == "sheet": G {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.05px;
+            commands: "M 3.8 3.8 L 12.2 3.8 L 12.2 12.2 L 3.8 12.2 Z M 3.8 6.6 L 12.2 6.6 M 3.8 9.4 L 12.2 9.4 M 7.0 3.8 L 7.0 12.2";
+        }
+        if root.kind == "slides": G {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.25px;
+            stroke-line-cap: round;
+            commands: "M 3.5 4.0 L 12.5 4.0 L 12.5 10.0 L 3.5 10.0 Z M 8 10.0 L 8 12.6 M 5.8 12.6 L 10.2 12.6";
+        }
+        if root.kind == "exe": Rectangle {
+            width: 100%;
+            height: 100%;
+            G {
+                width: 100%;
+                height: 100%;
+                stroke: white;
+                stroke-width: 1.2px;
+                commands: "M 3.4 3.8 L 12.6 3.8 L 12.6 12.2 L 3.4 12.2 Z";
+            }
+            G {
+                width: 100%;
+                height: 100%;
+                fill: white;
+                commands: "M 3.4 3.8 L 12.6 3.8 L 12.6 6.0 L 3.4 6.0 Z";
+            }
+        }
+        if root.kind == "apk": G {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.25px;
+            stroke-line-cap: round;
+            commands: "M 5.4 2.8 L 10.6 2.8 L 10.6 13.2 L 5.4 13.2 Z M 7.2 11.4 L 8.8 11.4";
+        }
+        if root.kind == "disc" && root.width >= 20px: Text {
+            width: 100%;
+            height: 100%;
+            text: "ISO";
+            color: white;
+            font-size: root.height * 0.36;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.kind == "disc" && root.width < 20px: Rectangle {
+            width: 100%;
+            height: 100%;
+            G {
+                width: 100%;
+                height: 100%;
+                stroke: white;
+                stroke-width: 1.35px;
+                commands: "M 8 3.0 A 5.0 5.0 0 1 1 7.99 3.0 Z";
+            }
+            G {
+                width: 100%;
+                height: 100%;
+                fill: white;
+                commands: "M 8 6.6 A 1.4 1.4 0 1 1 7.99 6.6 Z";
+            }
+        }
+        if root.kind == "image": Rectangle {
+            width: 100%;
+            height: 100%;
+            G {
+                width: 100%;
+                height: 100%;
+                fill: white;
+                commands: "M 3.4 11.9 L 6.4 7.6 L 8.6 10.3 L 10.1 8.6 L 12.6 11.9 Z";
+            }
+            G {
+                width: 100%;
+                height: 100%;
+                fill: #fef08a;
+                commands: "M 10.6 3.6 A 1.3 1.3 0 1 1 10.59 3.6 Z";
+            }
+        }
+        if root.kind == "general": G {
+            width: 100%;
+            height: 100%;
+            stroke: white;
+            stroke-width: 1.25px;
+            stroke-line-join: round;
+            commands: "M 4.8 3.0 L 9.5 3.0 L 11.6 5.1 L 11.6 13.0 L 4.8 13.0 Z";
+        }
+        if root.kind == "torrent": Rectangle {
+            width: 100%;
+            height: 100%;
+            G {
+                width: 100%;
+                height: 100%;
+                stroke: #fecaca;
+                stroke-width: 2.0px;
+                stroke-line-cap: round;
+                fill: transparent;
+                commands: "M 5.0 10.6 L 5.0 7.2 A 3.0 3.0 0 0 1 11.0 7.2 L 11.0 10.6";
+            }
+            G {
+                width: 100%;
+                height: 100%;
+                stroke: white;
+                stroke-width: 2.0px;
+                stroke-line-cap: round;
+                fill: transparent;
+                commands: "M 5.0 11.0 L 5.0 12.6 M 11.0 11.0 L 11.0 12.6";
+            }
+        }
+    }
+}
+
+// Big icon with the file extension under it (dialogs).
+export component BigTypeIcon inherits VerticalLayout {
+    in property <string> kind;
+    in property <string> ext;
+    spacing: 4px;
+    alignment: start;
+    HRow {
+        alignment: center;
+        TypeIcon {
+            kind: root.kind;
+            width: 48px;
+            height: 48px;
+        }
+    }
+    Text {
+        text: root.ext;
+        horizontal-alignment: center;
+        font-size: 11px * Theme.font-scale;
+        font-weight: 700;
+        color: Theme.muted;
+    }
+}
+
+// ------------------------------------------------------------------ main window parts
+
+// The note under a toolbar button the mouse rests on (one per window).
+export global ToolTip {
+    in-out property <string> title;
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <bool> pending;
+    in-out property <bool> shown;
+}
+
+// A colored picture tile of the 3D looks: shiny, outlined and glowing (Aurora glass) or neon.
+export component Tile inherits Rectangle {
+    in property <color> shade;
+    in property <string> mark;
+    in property <length> size: 28px * Theme.icon-scale;
+    width: root.size;
+    height: root.size;
+    border-radius: Theme.tile-style == 2 ? root.size * 0.25 : root.size * 0.30;
+    background: Theme.tile-style == 1 ? #00000040
+        : Theme.tile-style == 2 ? @linear-gradient(180deg, root.shade.brighter(20%) 0%, root.shade 100%)
+        : @linear-gradient(145deg, root.shade.brighter(32%) 0%, root.shade 55%, root.shade.darker(22%) 100%);
+    border-width: Theme.tile-style == 1 ? 1.5px : 0.8px;
+    border-color: Theme.tile-style == 1 ? root.shade : #ffffff33;
+    drop-shadow-blur: Theme.tile-style == 0 ? 6px : 10px;
+    drop-shadow-offset-y: Theme.tile-style == 0 ? 2px : 0px;
+    drop-shadow-color: Theme.tile-style == 0 ? root.shade.darker(60%).transparentize(42%) : root.shade.transparentize(35%);
+    if Theme.tile-style == 0: Rectangle {
+        x: parent.width * 0.12;
+        y: parent.height * 0.05;
+        width: parent.width * 0.76;
+        height: parent.height * 0.34;
+        border-radius: parent.border-radius * 0.75;
+        background: @linear-gradient(180deg, #ffffff59 0%, #ffffff00 100%);
+    }
+    Glyph {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size * 0.60;
+        height: root.size * 0.60;
+        kind: root.mark;
+        tint: Theme.tile-style == 1 ? root.shade.brighter(30%) : Theme.tile-style == 2 ? #05060c : white;
+    }
+}
+
+export component ToolBtn inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> highlight: false;
+    // Featured tinted card styles: "", "blue", "purple", "browser"
+    in property <string> accent-card: "";
+    // View > Toolbar > Small buttons: icon only
+    in property <bool> small;
+    callback clicked();
+    property <length> ico-px: round((root.small ? (Theme.neon ? 30 : 22) : (Theme.neon ? 46 : 28)) * Theme.icon-scale) * 1px;
+    width: root.small ? max(Theme.neon ? 38px : 30px, root.ico-px + (Theme.neon ? 8px : 12px)) : Theme.neon ? max(60px, max(60px * Theme.font-scale, root.ico-px + 18px)) : max(60px, max(60px * Theme.font-scale, root.ico-px + 30px));
+    height: root.small ? max(Theme.neon ? 38px : 30px, root.ico-px + (Theme.neon ? 8px : 12px)) : Theme.neon ? max(76px, root.ico-px + 26px * Theme.font-scale + 4px) : max(58px, root.ico-px + 28px * Theme.font-scale + 4px);
+    clip: !Theme.depth;
+    border-radius: Theme.neon ? 13px : Theme.depth ? Theme.card-radius + 2px : 9px;
+    border-width: Theme.depth ? 1px : ((ta.has-hover && root.enabled) || root.highlight || root.accent-card != "" ? 1px : 0px);
+    border-color: Theme.neon
+        ? (ta.has-hover && root.enabled ? root.tile(root.icon).brighter(22%) : root.highlight ? #34d399ee : Theme.btn-line)
+        : Theme.depth
+        ? (ta.has-hover && root.enabled ? Theme.btn-hover-line : root.highlight || root.accent-card != "" ? Theme.accent : Theme.btn-line)
+        : (ta.has-hover && root.enabled ? Theme.select-line
+            : root.accent-card == "browser" ? (Theme.dark ? #3b82f6 : #2563eb)
+            : root.accent-card == "purple" ? (Theme.dark ? #7c3aed99 : #c4b5fd)
+            : root.accent-card == "blue" ? (Theme.dark ? #3b82f688 : #93c5fd)
+            : #38bdf866);
+    background: Theme.neon
+        ? (ta.pressed && root.enabled ? @linear-gradient(180deg, #0b1636ee 0%, #172e64ee 100%)
+            : ta.has-hover && root.enabled ? @linear-gradient(180deg, #1f3c7ee6 0%, #11234de6 100%)
+            : root.highlight ? @linear-gradient(180deg, #104044e6 0%, #0b2030e6 100%)
+            : @linear-gradient(180deg, Theme.btn-top 0%, Theme.btn-bottom 100%))
+        : Theme.depth
+        ? (ta.pressed && root.enabled ? @linear-gradient(180deg, Theme.btn-bottom 0%, Theme.btn-top 100%)
+            : ta.has-hover && root.enabled ? @linear-gradient(180deg, Theme.dark ? Theme.btn-top.brighter(25%) : Theme.btn-top 0%, Theme.btn-bottom 100%)
+            : @linear-gradient(180deg, Theme.btn-top 0%, Theme.btn-bottom 100%))
+        : !root.enabled ? transparent
+            : ta.pressed ? Theme.select
+            : ta.has-hover ? Theme.toolbar-hover
+            : root.accent-card == "browser" ? (Theme.dark ? #182b47 : #eff6ff)
+            : root.accent-card == "purple" ? (Theme.dark ? #291e42 : #f5f3ff)
+            : root.accent-card == "blue" ? (Theme.dark ? #192b45 : #eff6ff)
+            : root.highlight ? #38bdf826 : transparent;
+    drop-shadow-blur: Theme.neon ? (ta.pressed ? 5px : ta.has-hover && root.enabled ? 16px : 9px) : Theme.depth ? (ta.pressed ? 3px : 10px) : 0px;
+    drop-shadow-offset-y: Theme.neon ? (ta.pressed ? 1px : 3px) : Theme.depth ? (ta.pressed ? 1px : Theme.look == 3 ? 5px : 4px) : 0px;
+    drop-shadow-color: Theme.neon
+        ? (ta.has-hover && root.enabled ? root.tile(root.icon).transparentize(35%) : root.highlight ? #22c55e66 : Theme.btn-shadow)
+        : Theme.depth ? (Theme.look == 3 && ta.has-hover ? #00d1ff66 : Theme.btn-shadow) : transparent;
+    animate border-color {
+        duration: 120ms;
+    }
+    animate background {
+        duration: 120ms;
+    }
+    animate drop-shadow-color {
+        duration: 120ms;
+    }
+    // Crisp frosted-glass top rim reflection in Neon Glass
+    if Theme.neon: Rectangle {
+        x: 10px;
+        y: 1px;
+        width: max(0px, parent.width - 20px);
+        height: 1px;
+        background: ta.has-hover && root.enabled ? #bae6fd77 : #93c5fd38;
+    }
+    // the 3D / Neon Glass look: each button's neon accent color
+    pure function tile(k: string) -> color {
+        if (k == "add" || k == "batch" || k == "browser") { return #3b82f6; }
+        if (k == "resume" || k == "startqueue") { return #22c55e; }
+        if (k == "playlist") { return #f43f5e; }
+        if (k == "clip") { return #9333ea; }
+        if (k == "scheduler") { return Theme.neon ? #3b82f6 : #6366f1; }
+        if (k == "stop" || k == "stopqueue") { return #f59e0b; }
+        if (k == "stopall") { return #ef4444; }
+        if (k == "delete") { return Theme.neon ? #f43f5e : #64748b; }
+        if (k == "deletedone") { return Theme.neon ? #a855f7 : #64748b; }
+        if (k == "options") { return Theme.neon ? #94a3b8 : #64748b; }
+        if (k == "torrent" || k == "verify") { return #14b8a6; }
+        if (k == "limiter") { return Theme.neon ? #10b981 : #0ea5e9; }
+        if (k == "grabber") { return #0ea5e9; }
+        return #6c5cff;
+    }
+    pure function mark(k: string) -> string {
+        if (k == "add") { return "plus"; }
+        if (k == "batch") { return "copy"; }
+        if (k == "resume" || k == "startqueue") { return "play"; }
+        if (k == "stop") { return "pause"; }
+        if (k == "stopall" || k == "stopqueue") { return "stop"; }
+        if (k == "delete") { return "close"; }
+        if (k == "deletedone") { return "check"; }
+        if (k == "options") { return "sliders"; }
+        if (k == "scheduler") { return "clock"; }
+        if (k == "limiter") { return "progress"; }
+        if (k == "grabber" || k == "browser") { return "globe"; }
+        if (k == "playlist") { return "queue"; }
+        if (k == "clip") { return "clip"; }
+        if (k == "torrent") { return "torrent"; }
+        if (k == "verify") { return "verify"; }
+        return "info";
+    }
+    pure function describe(k: string) -> string {
+        if (k == "add") { return @tr("Download a file from an address you type or paste (Ctrl+N)."); }
+        if (k == "batch") { return @tr("Download many links at once, or numbered files from one address (Ctrl+B)."); }
+        if (k == "resume") { return @tr("Continue the selected downloads from where they stopped."); }
+        if (k == "stop") { return @tr("Pause the selected downloads; they can be resumed later."); }
+        if (k == "stopall") { return @tr("Pause every running download."); }
+        if (k == "delete") { return @tr("Remove the selected downloads from the list. The files stay on your computer."); }
+        if (k == "deletedone") { return @tr("Remove all finished downloads from the list. The files stay on your computer."); }
+        if (k == "options") { return @tr("All the settings of the program."); }
+        if (k == "scheduler") { return @tr("Start or stop queues at the times you choose."); }
+        if (k == "limiter") { return @tr("Limit the download speed so the internet stays usable for other things."); }
+        if (k == "startqueue") { return @tr("Start the files of a queue, one after another."); }
+        if (k == "stopqueue") { return @tr("Stop the files of a queue."); }
+        if (k == "grabber") { return @tr("Collect the files of a web site: pictures, videos, archives…"); }
+        if (k == "playlist") { return @tr("Download all or some videos of a playlist."); }
+        if (k == "clip") { return @tr("Download only a chosen time range of a video or audio link."); }
+        if (k == "torrent") { return @tr("Download, watch, or resume an incomplete .torrent / magnet link."); }
+        if (k == "browser") { return @tr("Install or manage the Chrome, Edge, Brave, Opera, and Firefox browser extension."); }
+        return "";
+    }
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: true;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+        changed has-hover => {
+            if (self.has-hover) {
+                ToolTip.title = root.text;
+                ToolTip.text = root.describe(root.icon);
+                ToolTip.x = root.absolute-position.x;
+                ToolTip.y = root.absolute-position.y + root.height + 4px;
+                ToolTip.shown = false;
+                ToolTip.pending = true;
+            } else if (ToolTip.title == root.text) {
+                ToolTip.pending = false;
+                ToolTip.shown = false;
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                ToolTip.pending = false;
+                ToolTip.shown = false;
+            }
+        }
+    }
+    if !root.small: VerticalLayout {
+        alignment: center;
+        spacing: Theme.neon ? 0px : 3px;
+        padding-top: Theme.neon ? 2px : 0px;
+        padding-bottom: Theme.neon ? 3px : 0px;
+        padding-left: 2px;
+        padding-right: 2px;
+        opacity: root.enabled ? 1.0 : Theme.neon ? 0.72 : 0.35;
+        HRow {
+            alignment: center;
+            if Theme.neon: NeonToolIcon {
+                width: root.ico-px;
+                height: root.ico-px;
+                kind: root.icon;
+            }
+            if !Theme.depth: Icon {
+                width: root.ico-px;
+                height: root.ico-px;
+                kind: root.icon;
+            }
+            if Theme.depth && !Theme.neon: Tile {
+                size: root.ico-px;
+                shade: root.tile(root.icon);
+                mark: root.mark(root.icon);
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: (Theme.neon ? 10.5px : 10px) * Theme.font-scale;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            max-height: 26px * Theme.font-scale;
+            color: Theme.toolbar-text;
+        }
+    }
+    if root.small && Theme.neon: NeonToolIcon {
+        x: (parent.width - root.ico-px) / 2;
+        y: (parent.height - root.ico-px) / 2;
+        width: root.ico-px;
+        height: root.ico-px;
+        kind: root.icon;
+        opacity: root.enabled ? 1.0 : 0.72;
+    }
+    if root.small && !Theme.depth: Icon {
+        x: (parent.width - root.ico-px) / 2;
+        y: (parent.height - root.ico-px) / 2;
+        width: root.ico-px;
+        height: root.ico-px;
+        kind: root.icon;
+        opacity: root.enabled ? 1.0 : 0.35;
+    }
+    if root.small && Theme.depth && !Theme.neon: Tile {
+        x: (parent.width - root.ico-px) / 2;
+        y: (parent.height - root.ico-px) / 2;
+        size: root.ico-px;
+        shade: root.tile(root.icon);
+        mark: root.mark(root.icon);
+        opacity: root.enabled ? 1.0 : 0.35;
+    }
+}
+
+export component ToolSeparator inherits Rectangle {
+    width: 7px;
+    Rectangle {
+        x: 3px;
+        y: 8px;
+        width: 1px;
+        height: parent.height - 16px;
+        background: Theme.line;
+    }
+}
+
+export component TreeItem inherits Rectangle {
+    in property <string> text;
+    // "folder", "queue", "unfinished", "finished" or a file kind
+    in property <string> icon;
+    in property <string> count;
+    in property <int> indent;
+    in property <bool> selected;
+    in property <bool> bold;
+    in property <bool> expandable;
+    in property <bool> expanded;
+    callback clicked();
+    callback toggle();
+    callback context(length, length);
+    property <length> ico-px: clamp(round((Theme.neon ? 22 : 16) * Theme.icon-scale) * 1px, 13px, 28px);
+    height: max(Theme.neon ? 32px : Theme.depth ? 32px : 30px, root.ico-px + 10px);
+    border-radius: Theme.neon ? 10px : Theme.depth ? Theme.card-radius - 2px : 7px;
+    background: Theme.neon && root.selected
+        ? @linear-gradient(90deg, #1d64ec 0%, #2575fc 55%, #0ea5e9 100%)
+        : Theme.depth && root.selected
+        ? (Theme.look == 2 ? @linear-gradient(180deg, Theme.card-top 0%, Theme.card-bottom 100%) : @linear-gradient(90deg, Theme.bar-a 0%, Theme.bar-b 100%))
+        : root.selected ? (Theme.dark ? @linear-gradient(90deg, #1b4478 0%, #205290 100%) : Theme.select) : ta.has-hover ? Theme.hover : transparent;
+    border-width: Theme.neon ? (root.selected ? 1px : ta.has-hover ? 1px : 0px) : (root.selected && !Theme.depth ? 1px : 0px);
+    border-color: Theme.neon ? (root.selected ? #7dd3fcaa : #386fd077) : Theme.select-line;
+    drop-shadow-blur: Theme.neon && root.selected ? 12px : Theme.depth && root.selected ? 8px : 0px;
+    drop-shadow-offset-y: Theme.neon && root.selected ? 2px : Theme.depth && root.selected ? 3px : 0px;
+    drop-shadow-color: Theme.neon && root.selected ? #2563eb99 : Theme.depth ? Theme.sel-shadow : transparent;
+    animate background {
+        duration: 110ms;
+    }
+    if Theme.neon && root.selected: Rectangle {
+        x: 8px;
+        y: 1px;
+        width: max(0px, parent.width - 16px);
+        height: 1px;
+        background: #bae6fd66;
+    }
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.clicked();
+        }
+        double-clicked => {
+            root.toggle();
+        }
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
+                root.clicked();
+                root.context(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    HRow {
+        padding-left: Theme.rtl ? (8px) : (Theme.neon ? (8px + root.indent * 10px) : (4px + root.indent * 16px));
+        padding-right: Theme.rtl ? (Theme.neon ? (8px + root.indent * 10px) : (4px + root.indent * 16px)) : (8px);
+        spacing: Theme.neon ? 7px : 6px;
+        if !Theme.neon: Rectangle {
+            width: 11px;
+            if root.expandable: Rectangle {
+                y: (parent.height - 11px) / 2;
+                width: 11px;
+                height: 11px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Theme.muted;
+                background: Theme.panel;
+                Rectangle {
+                    x: 2px;
+                    y: 5px;
+                    width: 7px;
+                    height: 1px;
+                    background: Theme.text;
+                }
+                if !root.expanded: Rectangle {
+                    x: 5px;
+                    y: 2px;
+                    width: 1px;
+                    height: 7px;
+                    background: Theme.text;
+                }
+                TouchArea {
+                    clicked => {
+                        root.toggle();
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: root.ico-px;
+            if Theme.neon: NeonSidebarIcon {
+                x: -root.ico-px * 0.14;
+                y: (parent.height - root.ico-px * 1.28) / 2;
+                width: root.ico-px * 1.28;
+                height: root.ico-px * 1.28;
+                icon: root.icon;
+            }
+            if !Theme.neon && root.icon == "folder": Icon {
+                kind: "folder";
+                width: root.ico-px;
+                height: root.ico-px;
+                y: (parent.height - root.ico-px) / 2;
+            }
+            if !Theme.neon && root.icon == "queue": Icon {
+                kind: "startqueue";
+                width: root.ico-px;
+                height: root.ico-px;
+                y: (parent.height - root.ico-px) / 2;
+            }
+            if !Theme.neon && root.icon == "unfinished": Glyph {
+                kind: "down";
+                width: root.ico-px;
+                height: root.ico-px;
+                y: (parent.height - root.ico-px) / 2;
+            }
+            if !Theme.neon && root.icon == "finished": Glyph {
+                kind: "check";
+                tint: Theme.ok;
+                width: root.ico-px;
+                height: root.ico-px;
+                y: (parent.height - root.ico-px) / 2;
+            }
+            if !Theme.neon && root.icon != "folder" && root.icon != "queues-hdr" && root.icon != "queue" && root.icon != "queue-main" && root.icon != "queue-sub" && root.icon != "unfinished" && root.icon != "finished": TypeIcon {
+                kind: root.icon;
+                width: root.ico-px;
+                height: root.ico-px;
+                y: (parent.height - root.ico-px) / 2;
+            }
+        }
+        Text {
+            min-width: 0px;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            color: Theme.depth && root.selected && Theme.look != 2 ? white : Theme.text;
+            font-size: (Theme.neon ? 12.2px : 12px) * Theme.font-scale;
+            font-weight: root.bold || (Theme.neon && root.selected) ? 600 : 400;
+        }
+        // Subtle clickable expand/collapse chevron before count pill in Neon Glass so all count pills stay right-aligned
+        if Theme.neon && root.expandable && root.icon != "folder": Rectangle {
+            width: 14px;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.expanded ? "▾" : (Theme.rtl ? "◂" : "▸");
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-size: 10px;
+                color: root.selected ? #e0f2fe : chev-ta.has-hover ? #7dd3fc : #6487c2;
+            }
+            chev-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.toggle();
+                }
+            }
+        }
+        if root.count != "": Rectangle {
+            width: max(24px, cnt-txt.preferred-width + 14px);
+            Rectangle {
+                width: parent.width;
+                height: 19px;
+                y: (parent.height - 19px) / 2;
+                border-radius: 9.5px;
+                background: Theme.neon
+                    ? (root.selected ? #ffffff3c : #12234acc)
+                    : root.selected ? (Theme.depth ? #ffffff33 : #2563eb) : (Theme.dark ? #232a39 : #e2e8f0);
+                border-width: Theme.neon ? 1px : 0px;
+                border-color: root.selected ? #bae6fd77 : #355fa888;
+                cnt-txt := Text {
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: root.count;
+                    color: root.selected ? #ffffff : Theme.neon ? #cfe0ff : Theme.muted;
+                    font-size: 10.5px * Theme.font-scale;
+                    font-weight: 700;
+                }
+            }
+        }
+    }
+}
+
+export component HeaderCell inherits Rectangle {
+    in property <string> text;
+    in property <TextHorizontalAlignment> align: left;
+    in property <string> key;
+    in property <string> sort-by;
+    in property <bool> sort-desc;
+    in property <bool> adjustable;
+    callback sort(string);
+    callback resized(length);
+    callback resize-done();
+    callback dropped(length);
+    clip: true;
+    property <bool> moving;
+    property <length> start-width;
+    property <length> start-x;
+    height: 28px;
+    background: root.moving ? Theme.select : ta.has-hover && (root.key != "" || root.adjustable) ? Theme.hover : transparent;
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.key != "" || root.adjustable;
+        mouse-cursor: root.moving ? MouseCursor.grabbing : MouseCursor.default;
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.moving = false;
+            }
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up && root.moving) {
+                root.dropped(root.x + self.mouse-x);
+            }
+        }
+        moved => {
+            if (root.adjustable && self.pressed && abs(self.mouse-x - self.pressed-x) > 10px) {
+                root.moving = true;
+            }
+        }
+        clicked => {
+            if (!root.moving && root.key != "") {
+                root.sort(root.key);
+            }
+            root.moving = false;
+        }
+    }
+    Text {
+        x: 6px;
+        width: parent.width - 12px;
+        height: parent.height;
+        text: root.text;
+        horizontal-alignment: !Theme.rtl ? root.align : root.align == TextHorizontalAlignment.left ? TextHorizontalAlignment.right : root.align == TextHorizontalAlignment.right ? TextHorizontalAlignment.left : root.align;
+        vertical-alignment: center;
+        font-size: 11.5px * Theme.font-scale;
+        font-weight: 600;
+        color: Theme.muted;
+        overflow: elide;
+    }
+    if root.key != "" && root.key == root.sort-by: Glyph {
+        x: (root.align == TextHorizontalAlignment.right) != Theme.rtl ? 2px : parent.width - 16px;
+        y: (parent.height - 16px) / 2;
+        kind: root.sort-desc ? "caret-down" : "caret-up";
+        tint: Theme.muted;
+    }
+    Rectangle {
+        x: Theme.rtl ? 0px : parent.width - 1px;
+        y: 4px;
+        width: 1px;
+        height: parent.height - 8px;
+        background: Theme.line;
+    }
+    if root.adjustable: edge := TouchArea {
+        x: Theme.rtl ? -3px : parent.width - 5px;
+        width: 8px;
+        height: parent.height;
+        mouse-cursor: MouseCursor.col-resize;
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.start-width = root.width;
+                root.start-x = self.absolute-position.x + self.mouse-x;
+            }
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up) {
+                root.resize-done();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.resized(max(36px, root.start-width + (Theme.rtl ? -1 : 1) * (self.absolute-position.x + self.mouse-x - root.start-x)));
+            }
+        }
+    }
+}
+
+export component Cell inherits Text {
+    min-width: 0px;
+    vertical-alignment: center;
+    horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    font-size: 12px * Theme.font-scale;
+    color: Theme.text;
+    overflow: elide;
+}
+
+// ---- right-click menu pieces
+export component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph;
+    in property <color> glyph-color: Theme.accent;
+    in property <bool> enabled: true;
+    in property <bool> bold;
+    in property <bool> indent;
+    callback clicked();
+    height: 26px;
+    border-radius: 4px;
+    background: ta.has-hover && root.enabled ? Theme.select : transparent;
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+    HRow {
+        padding-left: Theme.rtl ? (10px) : (root.indent ? 26px : 8px);
+        padding-right: Theme.rtl ? (root.indent ? 26px : 8px) : (10px);
+        spacing: 8px;
+        opacity: root.enabled ? 1.0 : 0.4;
+        Rectangle {
+            width: 16px;
+            if root.glyph != "": Glyph {
+                y: (parent.height - 16px) / 2;
+                kind: root.glyph;
+                tint: root.glyph-color;
+            }
+        }
+        Text {
+            min-width: 0px;
+            horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            text: root.text;
+            color: Theme.text;
+            vertical-alignment: center;
+            font-size: 12px * Theme.font-scale;
+            font-weight: root.bold ? 700 : 400;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+export component MenuSep inherits Rectangle {
+    height: 7px;
+    Rectangle {
+        x: 6px;
+        y: 3px;
+        width: parent.width - 12px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+export component MenuLabel inherits Rectangle {
+    in property <string> text;
+    height: 22px;
+    Text {
+        horizontal-alignment: Theme.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        x: Theme.rtl ? 0px : 34px;
+        width: parent.width - 34px;
+        text: root.text;
+        font-size: 11px * Theme.font-scale;
+        color: Theme.muted;
+        vertical-alignment: center;
+        height: parent.height;
+    }
+}

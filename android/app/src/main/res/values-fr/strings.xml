@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_label">Télécharger avec DDM</string>
+    <string name="ch_progress">Téléchargements en cours</string>
+    <string name="ch_done">Téléchargements terminés</string>
+    <string name="ch_media">Lecture média</string>
+</resources>

@@ -1,0 +1,602 @@
+//! The helper programs that come with Ezoo Download: yt-dlp (finds the video
+//! links) from its GitHub releases, and our own small ffmpeg build (joins video + audio, MP3; built by tools/ffmpeg/build.sh). They live in the "tools" folder
+//! of the install folder. Once a day, silently, Ezoo Download checks for new
+//! versions and updates them, and puts them back if one went missing.
+
+use crate::http::SendOrdered;
+use crate::mux::hide_window;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+/// the SHA-256 of every file of that release, published by yt-dlp
+const YTDLP_SUMS_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS";
+/// none of the helpers is anywhere near this big
+const MAX_TOOL_BYTES: u64 = 400 << 20;
+
+fn exe(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+/// Folders searched for the tools, best first.
+pub fn tool_dirs() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        v.push(dir.join("tools"));
+        v.push(dir);
+    }
+    v.push(crate::default_data_dir().join("tools"));
+    if let Some(p) = directories::ProjectDirs::from("com", "Ezoo", "EzooDownload") {
+        v.push(p.data_dir().join("tools"));
+    }
+    v
+}
+
+/// Strip the Windows `\\?\` extended-length prefix produced by `fs::canonicalize`
+/// so external tools (Python / yt-dlp / ffmpeg) receive normal Win32 paths.
+pub fn strip_verbatim_prefix(p: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let s = p.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    p.to_path_buf()
+}
+
+/// True when `dir` is a real, traversable directory that will NOT trigger
+/// Windows `ERROR_UNTRUSTED_MOUNT_POINT` (WinError 448) in Python 3.14's
+/// `shutil.which()` / `os.stat()`.
+pub fn is_safe_dir(dir: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(dir) else { return false };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return false;
+        }
+    }
+    if !meta.is_dir() {
+        return false;
+    }
+    if std::fs::read_dir(dir).is_err() {
+        return false;
+    }
+    // Perform the exact child-stat probe that Python 3.14 shutil.which() does:
+    // traversing a chained/untrusted junction fails with OS error 448 here instead of NotFound.
+    match std::fs::metadata(dir.join("__ddm_path_probe__")) {
+        Ok(_) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Resolve a directory path to its real canonical form (stripped of `\\?\`) and
+/// verify it is safe to traverse without WinError 448. Returns `None` if it is a
+/// broken/chained junction, untrusted mount point, or inaccessible.
+pub fn resolve_safe_dir(dir: &Path) -> Option<PathBuf> {
+    if dir.as_os_str().is_empty() {
+        return None;
+    }
+    let canon = std::fs::canonicalize(dir).ok()?;
+    let clean = strip_verbatim_prefix(&canon);
+    is_safe_dir(&clean).then_some(clean)
+}
+
+/// Build a sanitized `PATH` environment value for child processes (especially
+/// `yt-dlp.exe` built on Python 3.14):
+///  - Prepends `extra_first` (e.g., our bundled `tools` folder).
+///  - Resolves valid junctions (like Scoop/NVM) to their real canonical directory.
+///  - Drops any broken/chained junction or untrusted mount point (e.g. Codex CLI
+///    shims that cause `[WinError 448] untrusted mount point` in Python 3.14).
+pub fn safe_path_env(extra_first: &[&Path]) -> std::ffi::OsString {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut push_safe = |p: &Path| {
+        if let Some(clean) = resolve_safe_dir(p) {
+            let key = clean.to_string_lossy().to_ascii_lowercase();
+            if seen.insert(key) {
+                dirs.push(clean);
+            }
+        }
+    };
+    for p in extra_first {
+        push_safe(p);
+    }
+    for d in tool_dirs() {
+        push_safe(&d);
+    }
+    if let Some(raw) = std::env::var_os("PATH") {
+        for p in std::env::split_paths(&raw) {
+            push_safe(&p);
+        }
+    }
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let r = PathBuf::from(root);
+        push_safe(&r.join("System32"));
+        push_safe(&r);
+    }
+    std::env::join_paths(&dirs).unwrap_or_default()
+}
+
+/// A folder of ours for the helpers' temporary files (verified safe against WinError 448).
+pub fn work_dir() -> Option<PathBuf> {
+    let mut candidates = vec![crate::default_data_dir().join("tmp")];
+    if let Some(p) = directories::ProjectDirs::from("com", "Ezoo", "EzooDownload") {
+        candidates.push(p.data_dir().join("tmp"));
+    }
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        candidates.push(exe_dir.join("tmp"));
+    }
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        candidates.push(PathBuf::from(root).join("Temp").join("ddm-tmp"));
+    }
+    for dir in candidates {
+        if std::fs::create_dir_all(&dir).is_ok() {
+            if let Some(clean) = resolve_safe_dir(&dir) {
+                if can_write(&clean) {
+                    return Some(clean);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// A tool shipped with the app (not one somewhere on PATH).
+pub fn bundled(name: &str) -> Option<PathBuf> {
+    tool_dirs().into_iter().map(|d| d.join(exe(name))).find(|p| p.exists())
+}
+
+/// Where new copies go: the install folder's "tools" when we may write
+/// there, else our data folder.
+fn writable_dir(name: &str) -> Option<PathBuf> {
+    // keep updating the copy that is already used
+    if let Some(p) = bundled(name) {
+        if let Some(dir) = p.parent() {
+            if can_write(dir) {
+                return Some(dir.to_path_buf());
+            }
+        }
+    }
+    tool_dirs().into_iter().find(|d| std::fs::create_dir_all(d).is_ok() && can_write(d))
+}
+
+fn can_write(dir: &Path) -> bool {
+    let probe = dir.join(".ddm-write-test");
+    let ok = std::fs::write(&probe, b"x").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    ok
+}
+
+fn due(stamp: &Path, every: Duration) -> bool {
+    std::fs::metadata(stamp)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .map(|age| age > every)
+        .unwrap_or(true)
+}
+
+/// The SHA-256 of `name` in a checksum list ("<sha256>  <name>" per line).
+pub fn sum_for(list: &str, name: &str) -> Option<String> {
+    list.lines().find_map(|l| {
+        let mut it = l.split_whitespace();
+        let (sum, file) = (it.next()?, it.next()?);
+        (file.trim_start_matches('*') == name && sum.len() == 64 && sum.chars().all(|c| c.is_ascii_hexdigit()))
+            .then(|| sum.to_ascii_lowercase())
+    })
+}
+
+async fn get_text(client: &reqwest::Client, url: &str) -> anyhow::Result<String> {
+    let text = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, crate::config::DEFAULT_USER_AGENT)
+        .send_ordered()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    if text.len() > 1 << 20 {
+        anyhow::bail!("unexpected answer from {url}");
+    }
+    Ok(text)
+}
+
+/// Download `url` to `dest`. It is used only when its SHA-256 is `sha256`
+/// (from the checksum list its makers publish): a changed or broken file is
+/// thrown away and never run.
+async fn download(client: &reqwest::Client, url: &str, dest: &Path, sha256: &str) -> anyhow::Result<()> {
+    use sha2::{Digest, Sha256};
+    let mut resp = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, crate::config::DEFAULT_USER_AGENT)
+        .send_ordered()
+        .await?
+        .error_for_status()?;
+    use std::io::Write;
+    let tmp = dest.with_extension("download");
+    let mut file = std::fs::File::create(&tmp)?;
+    let mut h = Sha256::new();
+    let mut total: u64 = 0;
+    while let Some(chunk) = resp.chunk().await? {
+        total += chunk.len() as u64;
+        if total > MAX_TOOL_BYTES {
+            drop(file);
+            let _ = std::fs::remove_file(&tmp);
+            anyhow::bail!("the download of {url} is far bigger than expected");
+        }
+        h.update(&chunk);
+        file.write_all(&chunk)?;
+    }
+    drop(file);
+    let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if !got.eq_ignore_ascii_case(sha256) {
+        let _ = std::fs::remove_file(&tmp);
+        anyhow::bail!("the download of {url} does not match its published SHA-256");
+    }
+    replace(&tmp, dest)
+}
+
+/// Put `new` in place of `target`, even if `target` is running right now
+/// (Windows lets us rename a running program, not delete it).
+fn replace(new: &Path, target: &Path) -> anyhow::Result<()> {
+    if target.exists() {
+        let old = target.with_extension("old");
+        let _ = std::fs::remove_file(&old);
+        if std::fs::remove_file(target).is_err() {
+            std::fs::rename(target, &old)?;
+        }
+    }
+    std::fs::rename(new, target)?;
+    Ok(())
+}
+
+/// yt-dlp's folder build: the same yt-dlp, unpacked once. The one-file
+/// yt-dlp.exe unpacks its Python into a new temporary folder every time it
+/// starts (and the antivirus looks at all of it each time): a second or
+/// more before every look at a video. Kept as tools\yt-dlp-dir\<version>\,
+/// the one in use named in "current.txt".
+const YTDLP_DIR_ZIP: &str = "yt-dlp_win.zip";
+const YTDLP_DIR_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_win.zip";
+
+fn folder_build_root() -> Option<PathBuf> {
+    tool_dirs().into_iter().map(|d| d.join("yt-dlp-dir")).find(|d| d.join("current.txt").is_file())
+}
+
+/// yt-dlp.exe of the folder build, when it is there.
+pub fn ytdlp_folder_build() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let root = folder_build_root()?;
+    let name = std::fs::read_to_string(root.join("current.txt")).ok()?;
+    let name = name.trim();
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let exe = root.join(name).join("yt-dlp.exe");
+    (exe.is_file() && root.join(name).join("_internal").is_dir()).then_some(exe)
+}
+
+/// Get the newest folder build when it is not there yet (or yt-dlp made a
+/// new one): checked against yt-dlp's own list of SHA-256, unpacked to one
+/// side, then made the one in use. Older ones go when nothing runs them.
+async fn yt_dlp_folder(client: &reqwest::Client, sums: &str) -> bool {
+    let Some(sum) = sum_for(sums, YTDLP_DIR_ZIP) else { return false };
+    let version = &sum[..16];
+    let root = match folder_build_root() {
+        Some(r) => r,
+        None => match writable_dir("yt-dlp") {
+            Some(d) => d.join("yt-dlp-dir"),
+            None => return false,
+        },
+    };
+    let current = std::fs::read_to_string(root.join("current.txt")).unwrap_or_default();
+    if current.trim() == version && ytdlp_folder_build().is_some() {
+        return true;
+    }
+    if std::fs::create_dir_all(&root).is_err() {
+        return false;
+    }
+    let zip = root.join("download.zip");
+    if download(client, YTDLP_DIR_URL, &zip, &sum).await.is_err() {
+        return false;
+    }
+    let (root2, zip2, version2) = (root.clone(), zip.clone(), version.to_string());
+    let ok = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        let bytes = std::fs::read(&zip2)?;
+        let part = root2.join(format!("{version2}.part"));
+        let _ = std::fs::remove_dir_all(&part);
+        crate::unzip::unpack(&bytes, &part, 600 << 20)?;
+        let _ = std::fs::remove_file(&zip2);
+        if !part.join("yt-dlp.exe").is_file() || !part.join("_internal").is_dir() {
+            let _ = std::fs::remove_dir_all(&part);
+            anyhow::bail!("not yt-dlp's folder build");
+        }
+        let fin = root2.join(&version2);
+        let _ = std::fs::remove_dir_all(&fin);
+        std::fs::rename(&part, &fin)?;
+        std::fs::write(root2.join("current.txt"), &version2)?;
+        Ok(())
+    })
+    .await
+    .map(|r| r.is_ok())
+    .unwrap_or(false);
+    let _ = std::fs::remove_file(&zip);
+    if ok {
+        old_folder_builds();
+    }
+    ok
+}
+
+/// "Update video downloader": a new folder build now, if yt-dlp made one.
+/// Blocking. true = the folder build is there (new or already newest).
+pub fn update_folder_build_now() -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    std::thread::spawn(|| {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return false };
+        rt.block_on(async {
+            let Ok(client) = crate::http::build_client_with(&crate::http::current_proxy()) else { return false };
+            match get_text(&client, YTDLP_SUMS_URL).await {
+                Ok(sums) => yt_dlp_folder(&client, &sums).await,
+                Err(_) => false,
+            }
+        })
+    })
+    .join()
+    .unwrap_or(false)
+}
+
+/// Folder builds no longer in use (one still running stays until next time).
+fn old_folder_builds() {
+    let Some(root) = folder_build_root() else { return };
+    let current = std::fs::read_to_string(root.join("current.txt")).unwrap_or_default();
+    let Ok(list) = std::fs::read_dir(&root) else { return };
+    for e in list.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if e.path().is_dir() && name != current.trim() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+/// yt-dlp missing: get it. Present: `yt-dlp -U` (at most once a day).
+async fn yt_dlp(client: &reqwest::Client, data_dir: &Path) {
+    // the folder build (faster to start): fetched at once when missing,
+    // else checked for a new one once a day; the one-file build stays as it
+    // is, for when the folder build can't be had
+    if cfg!(windows) {
+        let stamp = data_dir.join("yt-dlp-dir-checked");
+        if ytdlp_folder_build().is_none() || due(&stamp, Duration::from_secs(20 * 3600)) {
+            if let Ok(sums) = get_text(client, YTDLP_SUMS_URL).await {
+                if yt_dlp_folder(client, &sums).await {
+                    let _ = std::fs::write(&stamp, b"ok");
+                    return;
+                }
+            }
+        } else {
+            return;
+        }
+    }
+    if bundled("yt-dlp").is_none() {
+        if cfg!(windows) {
+            if let Some(dir) = writable_dir("yt-dlp") {
+                if let Ok(sums) = get_text(client, YTDLP_SUMS_URL).await {
+                    if let Some(sum) = sum_for(&sums, "yt-dlp.exe") {
+                        let _ = download(client, YTDLP_URL, &dir.join(exe("yt-dlp")), &sum).await;
+                    }
+                }
+            }
+        }
+        return;
+    }
+    let stamp = data_dir.join("yt-dlp-updated");
+    if !due(&stamp, Duration::from_secs(20 * 3600)) {
+        return;
+    }
+    let Some(tool) = bundled("yt-dlp") else { return };
+    let ok = tokio::task::spawn_blocking(move || {
+        let mut cmd = Command::new(&tool);
+        if let Some(dir) = work_dir() {
+            cmd.env("TEMP", &dir).env("TMP", &dir).current_dir(&dir);
+        }
+        let extras: Vec<&Path> = tool.parent().into_iter().collect();
+        cmd.env("PATH", safe_path_env(&extras));
+        cmd.args(["--ignore-config", "-U"]);
+        crate::http::with_proxy(&mut cmd);
+        hide_window(&mut cmd);
+        cmd.output().map(|o| o.status.success()).unwrap_or(false)
+    })
+    .await
+    .unwrap_or(false);
+    if ok {
+        let _ = std::fs::write(&stamp, b"ok");
+    }
+}
+
+/// ffmpeg is our own small build that comes with the setup (and is
+/// updated with the program; fetched again if it goes missing). Copies of the big public build that older
+/// versions downloaded by themselves are removed, so ours is the one used.
+fn ffmpeg_cleanup() {
+    let Some(ours) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("tools").join(exe("ffmpeg")))) else {
+        return;
+    };
+    if !ours.exists() {
+        return;
+    }
+    if let Some(p) = directories::ProjectDirs::from("com", "Ezoo", "EzooDownload") {
+        let dir = p.data_dir().join("tools");
+        for f in [exe("ffmpeg"), "ffmpeg-version.txt".into(), "ffmpeg-LICENSE.txt".into()] {
+            let _ = std::fs::remove_file(dir.join(f));
+        }
+    }
+}
+
+/// The torrent helper of older versions: torrents are shared by the program
+/// itself now.
+fn aria2_cleanup() {
+    for dir in tool_dirs() {
+        for f in [exe("aria2c"), "aria2-COPYING.txt".into(), "aria2c.new".into()] {
+            let _ = std::fs::remove_file(dir.join(f));
+        }
+    }
+}
+
+/// A small JavaScript engine (QuickJS-NG, MIT licence) for yt-dlp: some
+/// YouTube videos (those made for children, for one) come only from YouTube
+/// players whose links must be worked out by running YouTube's own script.
+/// Fetched only when such a video is asked for, checked by its SHA-256.
+const QJS_VERSION: &str = "v0.18.0";
+const QJS_SHA256: &str = "ff03398d74ea6e6bd3a8e58058f7003225abcac229d7d57775b7aaae812a49c7";
+
+/// A JavaScript engine yt-dlp can use, as yt-dlp's `--js-runtimes` names
+/// it with its place: Deno or Node.js the user has, else our QuickJS
+/// (fetched now when it isn't there yet; blocking, a few seconds).
+pub fn js_runtime() -> Option<(&'static str, PathBuf)> {
+    if let Some(found) = installed_js_runtime() {
+        return Some(found);
+    }
+    if let Some(q) = bundled("qjs") {
+        return Some(("quickjs", q));
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let dir = writable_dir("qjs")?;
+    let url = format!("https://github.com/quickjs-ng/quickjs/releases/download/{QJS_VERSION}/qjs-windows-x86_64.exe");
+    let dest = dir.join(exe("qjs"));
+    // its own small runtime on its own thread: callers may be on one of tokio's
+    let got = std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
+        rt.block_on(async {
+            let client = crate::http::build_client_with(&crate::http::current_proxy()).ok()?;
+            download(&client, &url, &dest, QJS_SHA256).await.ok().map(|_| dest)
+        })
+    })
+    .join()
+    .ok()
+    .flatten()?;
+    Some(("quickjs", got))
+}
+
+/// Deno or Node.js installed on the computer (found where their own setups
+/// put them; a program started from the desktop may not have them on its
+/// PATH). Resolved to canonical real paths so junctions never trigger WinError 448.
+fn installed_js_runtime() -> Option<(&'static str, PathBuf)> {
+    let path: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).filter_map(|d| resolve_safe_dir(&d)).collect())
+        .unwrap_or_default();
+    let home = directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf());
+    let mut deno_dirs = path.clone();
+    if let Some(h) = &home {
+        if let Some(d) = resolve_safe_dir(&h.join(".deno").join("bin")) {
+            deno_dirs.push(d);
+        }
+    }
+    if let Some(p) = deno_dirs.iter().map(|d| d.join(exe("deno"))).find(|p| p.is_file()) {
+        let clean = std::fs::canonicalize(&p).ok().map(|c| strip_verbatim_prefix(&c)).unwrap_or(p);
+        return Some(("deno", clean));
+    }
+    let mut node_dirs = path;
+    if let Some(pf) = std::env::var_os("ProgramFiles") {
+        if let Some(d) = resolve_safe_dir(&PathBuf::from(pf).join("nodejs")) {
+            node_dirs.push(d);
+        }
+    }
+    node_dirs.iter().map(|d| d.join(exe("node"))).find(|p| p.is_file()).map(|p| {
+        let clean = std::fs::canonicalize(&p).ok().map(|c| strip_verbatim_prefix(&c)).unwrap_or(p);
+        ("node", clean)
+    })
+}
+
+/// The SHA-256 of the ffmpeg.exe that GitHub built together with this very
+/// version (written into the program by the build; none in a home build).
+const FFMPEG_SHA256: Option<&str> = option_env!("EZOO_FFMPEG_SHA256");
+
+/// ffmpeg went missing (an antivirus, a broken setup...): the copy of this
+/// release is fetched again, and used only when its SHA-256 is the one this
+/// program was built with. true = ffmpeg is there now.
+pub async fn restore_ffmpeg(client: &reqwest::Client) -> bool {
+    if bundled("ffmpeg").is_some() {
+        return true;
+    }
+    let Some(sum) = FFMPEG_SHA256.filter(|s| s.len() == 64) else {
+        return false;
+    };
+    if !cfg!(windows) {
+        return false;
+    }
+    let Some(dir) = writable_dir("ffmpeg") else { return false };
+    let repo = crate::selfupdate::REPO;
+    let urls = [
+        format!("https://github.com/{repo}/releases/download/v{}/ffmpeg.exe", env!("CARGO_PKG_VERSION")),
+        format!("https://github.com/{repo}/releases/latest/download/ffmpeg.exe"),
+    ];
+    for url in urls {
+        if download(client, &url, &dir.join(exe("ffmpeg")), sum).await.is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Check both tools now (only does work when a day has passed or one is
+/// missing). Never shows anything; errors just mean "try again later".
+pub async fn update_all(client: reqwest::Client, data_dir: PathBuf) {
+    yt_dlp(&client, &data_dir).await;
+    restore_ffmpeg(&client).await;
+    ffmpeg_cleanup();
+    aria2_cleanup();
+    // leftovers of earlier updates
+    for dir in tool_dirs() {
+        for name in ["yt-dlp", "ffmpeg", "qjs"] {
+            let _ = std::fs::remove_file(dir.join(exe(name)).with_extension("old"));
+        }
+    }
+}
+
+/// Run `update_all` now and then every few hours while the app is open.
+pub fn spawn_updater(rt: &tokio::runtime::Handle, client: reqwest::Client, data_dir: PathBuf) {
+    rt.spawn(async move {
+        // let the app start first (a few seconds only when a tool went
+        // missing: it is fetched again at once)
+        let missing = bundled("yt-dlp").is_none() || bundled("ffmpeg").is_none() || (cfg!(windows) && ytdlp_folder_build().is_none());
+        tokio::time::sleep(Duration::from_secs(if missing { 3 } else { 20 })).await;
+        loop {
+            update_all(client.clone(), data_dir.clone()).await;
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn replace_a_tool() {
+        let dir = std::env::temp_dir().join(format!("ezoo-tools-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("tool.exe");
+        std::fs::write(&target, b"old").unwrap();
+        let new = dir.join("tool.new");
+        std::fs::write(&new, b"fresh").unwrap();
+        replace(&new, &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"fresh");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

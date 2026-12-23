@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_label">Скачать с DDM</string>
+    <string name="ch_progress">Текущие загрузки</string>
+    <string name="ch_done">Завершённые загрузки</string>
+    <string name="ch_media">Воспроизведение медиа</string>
+</resources>

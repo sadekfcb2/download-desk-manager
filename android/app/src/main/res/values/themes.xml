@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default dark-slate theme matching Download Desk Manager V3 on PC -->
+    <style name="Theme.Ddm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#FF131720</item>
+        <item name="android:windowBackground">#FF131720</item>
+    </style>
+    <style name="Theme.Ddm.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFF1F5F9</item>
+        <item name="android:windowBackground">#FFF1F5F9</item>
+    </style>
+    <!-- The floating quick-add window over other apps -->
+    <style name="Theme.Ddm.Quick" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+build-cache/
+signing/
+__pycache__/
+dist/
+distold/
+website/
+street-fighter-game/
+*.keystore
+*.jks
+*.pfx
+*.p12
+.DS_Store
+Thumbs.db
